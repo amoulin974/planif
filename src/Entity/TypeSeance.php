@@ -21,6 +21,10 @@ class TypeSeance
     #[ORM\Column]
     private bool $reunirPromotions;
 
+    /** promotion_porteuse_type : promotion qui porte la séance quand les promotions sont réunies (à trancher : module ou maquette) */
+    #[ORM\ManyToOne]
+    private ?Promotion $promotionPorteuse = null;
+
     /** @var Collection<int, TypeSeanceDecoupage> un découpage choisi par promotion du module */
     #[ORM\OneToMany(targetEntity: TypeSeanceDecoupage::class, mappedBy: 'typeSeance', cascade: ['persist'], orphanRemoval: true)]
     private Collection $decoupages;
@@ -52,6 +56,8 @@ class TypeSeance
     public function isReunirPromotions(): bool { return $this->reunirPromotions; }
     public function setReunirPromotions(bool $v): static { $this->reunirPromotions = $v; return $this; }
     public function getRang(): int { return $this->rang; }
+    public function getPromotionPorteuse(): ?Promotion { return $this->promotionPorteuse; }
+    public function setPromotionPorteuse(?Promotion $p): static { $this->promotionPorteuse = $p; return $this; }
 
     /** @return Collection<int, TypeSeanceDecoupage> */
     public function getDecoupages(): Collection { return $this->decoupages; }
@@ -102,23 +108,23 @@ class TypeSeance
         return $this->reunirPromotions && \count($n) > 1 ? max($n) : array_sum($n);
     }
 
-    /** « TP 3 h » ; le découpage s'ajoute quand un autre type du module a le même couple (« TP 3 h · dangereux ») */
+    /** Type, puis sous-type (le découpage, seulement s'il distingue deux types du module), puis durée : « TP dangereux 3 h » */
     public function getLibelle(): string
     {
         $h = rtrim(rtrim(number_format($this->getDuree(), 2, ',', ''), '0'), ',');
-        $lib = $this->nature->value . ' ' . $h . ' h';
+        $sousType = '';
         foreach ($this->module->getTypesSeance() as $autre) {
             if ($autre !== $this && $autre->getNature() === $this->nature && $autre->getDuree() === $this->getDuree()) {
                 $p = $this->module->getPromotions()->first();
                 $d = $p ? $this->decoupagePour($p)?->getNom() : null;
                 if ($d) {
-                    $court = str_starts_with(mb_strtolower($d), mb_strtolower($this->nature->value) . ' ') ? mb_substr($d, mb_strlen($this->nature->value) + 1) : $d;
-                    $lib .= ' · ' . $court;
+                    $prefixe = mb_strtolower($this->nature->value) . ' ';
+                    $sousType = ' ' . (str_starts_with(mb_strtolower($d), $prefixe) ? mb_substr($d, mb_strlen($prefixe)) : $d);
                 }
                 break;
             }
         }
 
-        return $lib;
+        return $this->nature->value . $sousType . ' ' . $h . ' h';
     }
 }

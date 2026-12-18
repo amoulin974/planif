@@ -28,7 +28,10 @@ class CaseSeance
     #[ORM\Column]
     private bool $evaluation = false;
 
-    /** @var list<string>|null groupes_seance : groupes choisis ; null = ordre des colonnes (3.4.6) */
+    /**
+     * @var list<string>|null groupes_seance : créneaux choisis « rang:groupe » (rang de la séance du groupe dans la semaine) ;
+     *                        null = ordre des colonnes (3.4.6). Ne change jamais le nombre de séances : un écart est signalé.
+     */
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $groupes = null;
 
