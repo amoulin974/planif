@@ -1,0 +1,36 @@
+/* La planif v2 : mise en page générale. Couleurs et tailles uniquement par les variables --pl-* de la charte. */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--pl-fond-page); color: var(--pl-texte); font-family: var(--pl-police-famille-texte); font-size: var(--pl-police-taille-m); line-height: var(--pl-police-interligne); }
+a { color: var(--pl-accent); }
+:focus-visible { outline: 2px solid var(--pl-focus-anneau); outline-offset: 2px; }
+
+.barre-app { display: flex; align-items: center; gap: var(--pl-espace-4); padding: 0 var(--pl-espace-4); min-height: 48px; background: var(--pl-marque); color: var(--pl-marque-texte); }
+.barre-app a { color: var(--pl-marque-texte); }
+.barre-app-nom { font-weight: var(--pl-police-graisse-forte); font-size: var(--pl-police-taille-l); text-decoration: none; }
+.barre-app nav a { text-decoration: none; }
+.barre-app-moi { margin-left: auto; }
+.badge-demo { font-size: var(--pl-police-taille-xs); border: 1px solid var(--pl-marque-texte); border-radius: var(--pl-rayon-pastille); padding: 0 var(--pl-espace-2); }
+
+.page { max-width: 1340px; margin: 0 auto; padding: var(--pl-espace-4); }
+.page-etroite { max-width: 560px; }
+.tete-page { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pl-espace-4); }
+h1 { font-size: var(--pl-police-taille-xl); margin: var(--pl-espace-3) 0; }
+.discret { color: var(--pl-texte-2); font-weight: var(--pl-police-graisse-normale); }
+.message { margin: var(--pl-espace-3) var(--pl-espace-4); padding: var(--pl-espace-2) var(--pl-espace-3); border: 1px solid; border-left-width: 4px; border-radius: var(--pl-rayon-m); }
+.message.bloquant { background: var(--pl-bloquant-fond); border-color: var(--pl-bloquant-bord); }
+
+.bouton { font: inherit; min-height: var(--pl-champ-hauteur); padding: 0 var(--pl-espace-4); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); background: var(--pl-surface); color: var(--pl-texte); cursor: pointer; }
+.bouton-principal { background: var(--pl-accent); border-color: var(--pl-accent); color: #fff; font-weight: var(--pl-police-graisse-moyenne); }
+select, input { font: inherit; min-height: var(--pl-champ-hauteur); }
+.connexion-demo { display: grid; gap: var(--pl-espace-2); }
+
+.bascule { display: inline-flex; border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); overflow: hidden; }
+.bascule a { padding: var(--pl-espace-1) var(--pl-espace-3); text-decoration: none; color: var(--pl-texte); background: var(--pl-surface); }
+.bascule a + a { border-left: 1px solid var(--pl-trait-bloc); }
+.bascule a[aria-current] { background: var(--pl-accent); color: #fff; font-weight: var(--pl-police-graisse-moyenne); }
+.bascule a[aria-current]::before { content: "✓ "; }
+
+.tableau { width: 100%; border-collapse: collapse; background: var(--pl-surface); font-size: var(--pl-police-taille-s); }
+.tableau thead th { background: var(--pl-marque); color: var(--pl-marque-texte); text-align: left; padding: var(--pl-espace-2); }
+.tableau td { padding: var(--pl-espace-2); border-bottom: 1px solid var(--pl-trait-fin); }
+.tableau code { font-family: var(--pl-police-famille-code); }

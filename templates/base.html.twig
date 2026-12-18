@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}La planif{% endblock %}</title>
+    <link rel="stylesheet" href="{{ asset('charte/charte-planif.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    {% block stylesheets %}{% endblock %}
+</head>
+<body>
+    <header class="barre-app">
+        <a class="barre-app-nom" href="{{ path('accueil') }}">La planif</a>
+        {% if app.user %}
+            <nav aria-label="Menu principal"><a href="{{ path('modules') }}">Modules</a></nav>
+            <span class="barre-app-moi">{{ app.user.nomComplet }}{% if demo %} <span class="badge-demo" title="Données et connexion de démonstration">démonstration</span>{% endif %}</span>
+            <a class="barre-app-lien" href="{{ path('deconnexion') }}">Se déconnecter</a>
+        {% endif %}
+    </header>
+    {% for message in app.flashes('erreur') %}<p class="message bloquant" role="alert">⛔ {{ message }}</p>{% endfor %}
+    {% block body %}{% endblock %}
+    {% block javascripts %}{% endblock %}
+</body>
+</html>

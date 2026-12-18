@@ -1,0 +1,95 @@
+/* Généré depuis charte-planif.tokens.json */
+:root {
+  /* couleur */
+  --pl-marque: #14365c;
+  --pl-marque-texte: #ffffff;
+  --pl-texte: #1f2933;
+  --pl-texte-2: #52606d;
+  --pl-texte-lecture-seule: #3e4c59;
+  --pl-fond-page: #f6f7f9;
+  --pl-surface: #ffffff;
+  --pl-fond-entete: #eef1f5;
+  --pl-texte-entete: #334e68;
+  --pl-fond-calcule: #f3f5f8;
+  --pl-fond-lecture-seule: #f3f4f6;
+  --pl-trait-fin: #dde2e7;
+  --pl-trait-bloc: #7b8794;
+  --pl-accent: #1d4ed8;
+  --pl-accent-survol: #1e40af;
+  --pl-accent-fond: #e8efff;
+  --pl-succes: #1b6b31;
+  --pl-succes-fond: #e6f4ea;
+  --pl-succes-bord: #4f9a63;
+  --pl-attention: #7a4b00;
+  --pl-attention-fond: #fff4d6;
+  --pl-attention-bord: #b7791f;
+  --pl-bloquant: #a4221a;
+  --pl-bloquant-fond: #fde8e7;
+  --pl-bloquant-bord: #d0453b;
+  --pl-info: #1f4e79;
+  --pl-info-fond: #eaf2fb;
+  --pl-info-bord: #7fa6d1;
+  --pl-annee-defaut: #ffffff;
+  --pl-annee-autre: #6b21a8;
+  --pl-annee-autre-fond: #f5edfc;
+  --pl-presence-1: #0f766e;
+  --pl-presence-2: #4338ca;
+  --pl-presence-3: #be185d;
+  --pl-presence-4: #4d7c0f;
+  --pl-presence-5: #475569;
+  /* police */
+  --pl-police-famille-texte: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", Arial, sans-serif;
+  --pl-police-famille-code: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --pl-police-chiffres: tabular-nums;
+  --pl-police-taille-xs: 12px;
+  --pl-police-taille-s: 13px;
+  --pl-police-taille-m: 14px;
+  --pl-police-taille-l: 16px;
+  --pl-police-taille-xl: 20px;
+  --pl-police-interligne: 1.4;
+  --pl-police-graisse-normale: 400;
+  --pl-police-graisse-moyenne: 600;
+  --pl-police-graisse-forte: 700;
+  /* espace */
+  --pl-espace-1: 4px;
+  --pl-espace-2: 8px;
+  --pl-espace-3: 12px;
+  --pl-espace-4: 16px;
+  --pl-espace-5: 24px;
+  --pl-espace-6: 32px;
+  /* types de séance : une teinte par couple (type, durée), attribuée de façon stable (18/12/2026) */
+  --pl-type-1: #dbeafe;
+  --pl-type-2: #dcfce7;
+  --pl-type-3: #ccfbf1;
+  --pl-type-4: #e0f2fe;
+  --pl-type-5: #fae8d4;
+  --pl-type-6: #ede9fe;
+  --pl-type-7: #ecfccb;
+  --pl-type-8: #f1f5f9;
+  /* champs */
+  --pl-champ-hauteur: 32px;
+  --pl-champ-hauteur-compacte: 28px;
+  /* grille */
+  --pl-grille-ligne-compacte: 28px;
+  --pl-grille-ligne-confort: 34px;
+  --pl-grille-colonne-saisie-min: 44px;
+  --pl-grille-colonne-saisie-max: 56px;
+  --pl-grille-colonne-semaine: 96px;
+  --pl-grille-colonne-remarque: 140px;
+  --pl-grille-trait-bloc-epaisseur: 2px;
+  --pl-grille-cible-min: 24px;
+  /* rayon */
+  --pl-rayon-s: 4px;
+  --pl-rayon-m: 8px;
+  --pl-rayon-pastille: 999px;
+  --pl-rayon-case: 0;
+  /* ombre */
+  --pl-ombre-aucune: none;
+  --pl-ombre-flottant: 0 6px 18px rgba(15, 23, 42, 0.14);
+  --pl-ombre-colonne-figee: 2px 0 0 rgba(15, 23, 42, 0.08);
+  /* focus */
+  --pl-focus-anneau: 0 0 0 2px #ffffff, 0 0 0 4px #1d4ed8;
+  /* duree */
+  --pl-duree-eclair: 1000ms;
+  --pl-duree-transition: 120ms;
+}

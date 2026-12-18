@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Modules {{ annee ? annee.code }} — La planif{% endblock %}
+
+{% block body %}
+<main class="page">
+    <header class="tete-page">
+        <h1>Modules <span class="discret">{{ annee ? annee.code }}</span></h1>
+        <nav class="bascule" aria-label="Modules affichés">
+            <a href="{{ path('modules') }}" {% if not mes %}aria-current="page"{% endif %}>Tous les modules</a>
+            <a href="{{ path('modules', {mes: 1}) }}" {% if mes %}aria-current="page"{% endif %}>Mes modules</a>
+        </nav>
+    </header>
+
+    <p class="discret" role="status">{{ modules|length }} module{{ modules|length > 1 ? 's' }}</p>
+    {% if modules %}
+        <table class="tableau">
+            <thead><tr><th scope="col">Code Apogée</th><th scope="col">Module</th><th scope="col">Promotions</th><th scope="col">Pôle</th><th scope="col">Enseignants</th></tr></thead>
+            <tbody>
+            {% for m in modules %}
+                <tr>
+                    <td><code>{{ m.code }}</code></td>
+                    <td title="Nom officiel&nbsp;: {{ m.nomOfficiel }}">{{ m.nomUsuel }}</td>
+                    <td>{% for p in m.promotions %}{{ p.nomCourt }}{% if p.etat.value != 'ouverte' %} <span class="discret">({{ p.etat.value }})</span>{% endif %}{{ not loop.last ? ', ' }}{% endfor %}</td>
+                    <td>{{ m.pole ? m.pole.nom : '—' }}</td>
+                    <td>{% for e in m.enseignants %}{{ e.nomCourt }}{{ not loop.last ? ', ' }}{% endfor %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p><strong>Aucun module.</strong> {% if mes %}Vous n'enseignez dans aucun module cette année.{% endif %}</p>
+    {% endif %}
+</main>
+{% endblock %}

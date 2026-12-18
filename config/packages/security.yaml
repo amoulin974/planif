@@ -1,0 +1,25 @@
+# Droits : calculés par le serveur à chaque requête (exigence NF1), jamais transmis par le navigateur.
+# Connexion : CAS de l'université (action 0.1.1), à brancher ; en démonstration (APP_DEMO=1),
+# on choisit une personne fictive sur /connexion.
+security:
+    providers:
+        personnes:
+            entity:
+                class: App\Entity\Personne
+                property: loginCas
+    firewalls:
+        dev:
+            pattern: ^/(_profiler|_wdt|charte|css|js)/
+            security: false
+        main:
+            lazy: true
+            provider: personnes
+            custom_authenticators:
+                - App\Security\ConnexionDemoAuthenticator
+            entry_point: App\Security\ConnexionDemoAuthenticator
+            logout:
+                path: deconnexion
+                target: connexion
+    access_control:
+        - { path: ^/connexion, roles: PUBLIC_ACCESS }
+        - { path: ^/, roles: ROLE_USER }

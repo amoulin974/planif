@@ -1,0 +1,24 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Connexion — La planif{% endblock %}
+
+{% block body %}
+<main class="page page-etroite">
+    <h1>Connexion</h1>
+    {% if personnes %}
+        <p>Version de démonstration&nbsp;: choisissez une personne fictive. En production, la connexion passera par le CAS de l'université.</p>
+        <form method="post" action="{{ path('connexion') }}" class="connexion-demo">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+            <label for="login">Se connecter en tant que</label>
+            <select id="login" name="login" required>
+                {% for p in personnes %}
+                    <option value="{{ p.loginCas }}">{{ p.nomComplet }}{{ p.administrateur ? ' (responsable de département)' : '' }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="bouton bouton-principal">Se connecter</button>
+        </form>
+    {% else %}
+        <p>La connexion par le CAS de l'université n'est pas encore branchée.</p>
+    {% endif %}
+</main>
+{% endblock %}

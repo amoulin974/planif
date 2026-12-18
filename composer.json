@@ -1,0 +1,48 @@
+{
+    "name": "amoulin974/planif",
+    "description": "La planif v2 : planification des enseignements et suivi des services du Département Informatique de l'IUT de Bayonne Pays Basque",
+    "type": "project",
+    "license": "proprietary",
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "require": {
+        "php": ">=8.3",
+        "ext-ctype": "*",
+        "ext-iconv": "*",
+        "ext-intl": "*",
+        "doctrine/doctrine-bundle": "^2.13",
+        "doctrine/doctrine-migrations-bundle": "^3.4",
+        "doctrine/orm": "^3.3",
+        "symfony/asset": "7.4.*",
+        "symfony/console": "7.4.*",
+        "symfony/dotenv": "7.4.*",
+        "symfony/framework-bundle": "7.4.*",
+        "symfony/security-bundle": "7.4.*",
+        "symfony/twig-bundle": "7.4.*",
+        "symfony/validator": "7.4.*",
+        "symfony/yaml": "7.4.*",
+        "twig/extra-bundle": "^3.20",
+        "symfony/runtime": "7.4.*"
+    },
+    "require-dev": {
+        "symfony/maker-bundle": "^1.61"
+    },
+    "config": {
+        "sort-packages": true,
+        "platform": {
+            "php": "8.3.6"
+        },
+        "allow-plugins": {
+            "symfony/runtime": true
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "autoload-dev": {},
+    "conflict": {
+        "symfony/symfony": "*"
+    }
+}

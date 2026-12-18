@@ -1,0 +1,33 @@
+# docker compose up : site sur http://localhost:8082
+services:
+  app:
+    build: .
+    ports:
+      - "8082:80"     # 8080 : planif v1, 8081 : site d'analyse
+    volumes:
+      - ./:/var/www/html
+      - vendor:/var/www/html/vendor
+      - var:/var/www/html/var
+    depends_on:
+      base:
+        condition: service_healthy
+    command: sh -c "composer install --no-interaction && php bin/console doctrine:migrations:migrate --no-interaction && apache2-foreground"
+
+  base:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: planif
+      MARIADB_USER: planif
+      MARIADB_PASSWORD: planif
+      MARIADB_ROOT_PASSWORD: planif
+    volumes:
+      - base:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  vendor:
+  var:
+  base:
