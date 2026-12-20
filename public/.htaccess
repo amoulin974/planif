@@ -1,6 +1,11 @@
 DirectoryIndex index.php
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    # HTTPS obligatoire, sauf en local (Docker sur localhost)
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
     RewriteCond %{HTTP:Authorization} .+
     RewriteRule ^ - [E=HTTP_AUTHORIZATION:%0]
     RewriteCond %{REQUEST_FILENAME} -f
