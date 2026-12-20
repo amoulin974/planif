@@ -30,6 +30,10 @@ class Promotion
     #[ORM\Column]
     private int $effectif = 0;
 
+    /** Parcours de la promotion (« A », « D ») ; null pour une promotion commune à tous les parcours */
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $parcours = null;
+
     /** @var Collection<int, SemainePromotion> */
     #[ORM\OneToMany(targetEntity: SemainePromotion::class, mappedBy: 'promotion', cascade: ['persist'], orphanRemoval: true)]
     #[ORM\OrderBy(['lundi' => 'ASC'])]
@@ -65,6 +69,8 @@ class Promotion
     public function getEtat(): EtatPromotion { return $this->etat; }
     public function setEtat(EtatPromotion $e): static { $this->etat = $e; return $this; }
     public function getVolumeMaximal(): float { return (float) $this->volumeMaximal; }
+    public function getParcours(): ?string { return $this->parcours; }
+    public function setParcours(?string $p): static { $this->parcours = $p; return $this; }
     public function getEffectif(): int { return $this->effectif; }
     public function setEffectif(int $n): static { $this->effectif = $n; return $this; }
 

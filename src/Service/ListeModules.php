@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Service;
+
+use App\Entity\Annee;
+use App\Entity\CaseSeance;
+use App\Entity\Formation;
+use App\Entity\Module;
+use App\Entity\Personne;
+use App\Entity\Pole;
+use App\Entity\Promotion;
+use App\Enum\EtatPromotion;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+
+/**
+ * Données de la liste des modules (UC-34 ; 3.1.1, 3.1.3) : une ligne par module de l'année,
+ * avec ce qu'il faut pour filtrer, trier et regrouper dans le navigateur.
+ * Les droits (lecture seule et sa raison) sont calculés ici, côté serveur (NF1).
+ */
+class ListeModules
+{
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly UrlGeneratorInterface $urls,
+    ) {
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function lignes(Annee $annee, Personne $moi): array
+    {
+        /** @var list<Module> $modules */
+        $modules = $this->em->getRepository(Module::class)->createQueryBuilder('m')
+            ->leftJoin('m.promotions', 'p')->addSelect('p')
+            ->leftJoin('m.enseignants', 'e')->addSelect('e')
+            ->leftJoin('e.personne', 'pe')->addSelect('pe')
+            ->leftJoin('m.elements', 'me')->addSelect('me')
+            ->leftJoin('me.element', 'el')->addSelect('el')
+            ->leftJoin('m.pole', 'po')->addSelect('po')
+            ->leftJoin('m.formationPorteuse', 'f')->addSelect('f')
+            ->where('m.annee = :annee')->setParameter('annee', $annee)
+            ->getQuery()->getResult();
+
+        // séances planifiées par type de séance, en une requête
+        $seances = [];
+        foreach ($this->em->createQueryBuilder()->select('IDENTITY(c.typeSeance) AS t, SUM(c.nombre) AS n')
+            ->from(CaseSeance::class, 'c')->groupBy('c.typeSeance')->getQuery()->getArrayResult() as $r) {
+            $seances[(int) $r['t']] = (float) $r['n'];
+        }
+
+        $lignes = [];
+        foreach ($modules as $m) {
+            $planifie = 0.0;
+            foreach ($m->getTypesSeance() as $t) {
+                $g = $t->getNombreGroupes();
+                if ($g) {
+                    $planifie += ($seances[$t->getId()] ?? 0) * $t->getDuree() / $g;
+                }
+            }
+            $el = $m->getElementPrincipal();
+            $parcours = array_values(array_unique(array_map(static fn (Promotion $p) => $p->getParcours() ?? 'commun', $m->getPromotions()->toArray())));
+            $lignes[] = [
+                'id' => $m->getId(),
+                'url' => $this->urls->generate('module', ['id' => $m->getId()]),
+                'code' => $m->getElements()->first() ? $m->getElements()->first()->getCodeApogee() : '',
+                'nom' => $m->getNomUsuel(),
+                'officiel' => $m->getNomOfficiel(),
+                'promos' => array_map(static fn (Promotion $p) => ['nom' => $p->getNomCourt(), 'etat' => $p->getEtat()->value], $m->getPromotions()->toArray()),
+                'parcours' => \count($parcours) > 1 ? ['commun', ...$parcours] : $parcours,
+                'nature' => $el?->getNature()->value ?? '',
+                'pole' => $m->getPole()?->getNom() ?? '',
+                'formation' => $m->getFormationPorteuse()->getId(),
+                'departement' => $m->getFormationPorteuse()->getDepartement()?->getId(),
+                'ens' => array_map(static fn ($e) => $e->getNomCourt(), $m->getEnseignants()->toArray()),
+                'mes' => $m->estEnseignant($moi),
+                'heures' => [round($planifie, 1), $el ? (float) array_sum($el->getHeures()) : 0.0],
+                'lecture' => $this->lectureSeule($m, $moi),
+            ];
+        }
+
+        return $lignes;
+    }
+
+    /** Raison de la lecture seule, ou '' si la personne peut modifier la planification du module */
+    public function lectureSeule(Module $m, Personne $moi): string
+    {
+        foreach ($m->getPromotions() as $p) {
+            if (EtatPromotion::Verrouillee === $p->getEtat()) {
+                return 'planification de ' . $p->getNomCourt() . ' verrouillée';
+            }
+        }
+        if ($moi->isAdministrateur()) {
+            return '';
+        }
+        foreach ($m->getPromotions() as $p) {
+            if (EtatPromotion::Fermee === $p->getEtat()) {
+                return 'promotion ' . $p->getNomCourt() . ' fermée';
+            }
+        }
+
+        return $m->estEnseignant($moi) ? '' : "vous n'enseignez pas dans ce module";
+    }
+
+    /**
+     * Valeurs possibles de chaque filtre, pour l'année : sert à construire les listes
+     * et à écarter une valeur enregistrée devenue invalide.
+     *
+     * @return array<string, list<array{valeur: string, libelle: string}>>
+     */
+    public function options(Annee $annee): array
+    {
+        $promos = $this->em->getRepository(Promotion::class)->findBy(['annee' => $annee], ['nomCourt' => 'ASC']);
+        $perimetre = [];
+        $vus = [];
+        foreach ($this->em->getRepository(Formation::class)->findBy([], ['nom' => 'ASC']) as $f) {
+            $d = $f->getDepartement();
+            if ($d && !isset($vus[$d->getId()])) {
+                $vus[$d->getId()] = true;
+                $perimetre[] = ['valeur' => 'dept:' . $d->getId(), 'libelle' => $d->getNom()];
+            }
+            $perimetre[] = ['valeur' => 'form:' . $f->getId(), 'libelle' => '— ' . $f->getNom()];
+        }
+        $poles = array_values(array_unique(array_map(static fn (Pole $p) => $p->getNom(), $this->em->getRepository(Pole::class)->findBy([], ['nom' => 'ASC']))));
+        $parcours = array_values(array_unique(array_filter(array_map(static fn (Promotion $p) => $p->getParcours(), $promos))));
+        sort($parcours);
+        $liste = static fn (array $v) => array_map(static fn ($x) => ['valeur' => $x, 'libelle' => $x], $v);
+
+        return [
+            'perimetre' => $perimetre,
+            'promo' => $liste(array_map(static fn (Promotion $p) => $p->getNomCourt(), $promos)),
+            'parcours' => [...$liste($parcours), ['valeur' => 'commun', 'libelle' => 'commun']],
+            'nature' => $liste(['Ressource', 'SAÉ', 'Stage', 'Projet']),
+            'pole' => $liste($poles),
+            'groupe' => [['valeur' => 'promo', 'libelle' => 'par promotion'], ['valeur' => 'pole', 'libelle' => 'par pôle']],
+        ];
+    }
+}

@@ -128,7 +128,8 @@ class DonneesDemoCommand extends Command
         $notes = ['46' => '11/11 férié', '02' => 'Semaine de rattrapages'];
         $promos = [];
         $definir = function (string $court, string $libelle, Formation $f, string $hp, int $effectif, array $decoupages, array $sansCours = []) use (&$promos, $annee, $lundis, $vacances, $notes, $em) {
-            $p = (new Promotion($annee, $f, $court, $libelle))->setCodeHyperplanning($hp)->setEffectif($effectif);
+            $p = (new Promotion($annee, $f, $court, $libelle))->setCodeHyperplanning($hp)->setEffectif($effectif)
+                ->setParcours(preg_match('/^S\d ([A-D]) /', $court, $m) ? $m[1] : null);
             foreach ($lundis as $l) {
                 $w = $l->format('W');
                 $cours = !isset($vacances[$w]) && !\in_array((int) $w, $sansCours, true);

@@ -4,3 +4,4 @@ framework:
             - submit
             - authenticate
             - logout
+            - filtres

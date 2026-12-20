@@ -1,0 +1,34 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ module.code }} — {{ module.nomUsuel }} — La planif{% endblock %}
+
+{% block body %}
+<main class="page">
+    <p><a href="{{ path('modules') }}">← Modules</a></p>
+    <h1>{{ module.code }} — {{ module.nomUsuel }}</h1>
+    <p class="discret">Nom officiel&nbsp;: {{ module.nomOfficiel }} · nom emploi du temps&nbsp;: {{ module.nomEmploiDuTemps }}</p>
+    {% if lecture %}<p class="message attention" role="status">ⓘ Lecture seule&nbsp;: {{ lecture }}.</p>{% endif %}
+    <p class="message attention">L'entête et la grille de saisie arrivent à l'étape suivante de l'itération&nbsp;1. En attendant, voici le résumé du module.</p>
+
+    <h2>Promotions</h2>
+    <p>{% for p in module.promotions %}{{ p.nomCourt }} <span class="discret">({{ p.etat.value }})</span>{{ not loop.last ? ', ' }}{% endfor %}</p>
+
+    <h2>Types de séance</h2>
+    <table class="tableau">
+        <thead><tr><th scope="col">Type</th><th scope="col">Découpage par promotion</th><th scope="col">Groupes</th><th scope="col">Salle par défaut</th></tr></thead>
+        <tbody>
+        {% for t in module.typesSeance %}
+            <tr>
+                <td>{{ t.libelle }}</td>
+                <td>{% for p in module.promotions %}{{ p.nomCourt }}&nbsp;: {{ t.decoupagePour(p) ? t.decoupagePour(p).nom : '—' }}{{ not loop.last ? ' · ' }}{% endfor %}</td>
+                <td>{{ t.nombreGroupes ?? '—' }}{% if module.promotions|length > 1 %} <span class="discret">({{ t.reunirPromotions ? 'réunies' : 'additionnés' }})</span>{% endif %}</td>
+                <td>{{ t.salleParDefaut.nom }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Enseignants</h2>
+    <ul>{% for e in module.enseignants %}<li>{{ e.nomCourt }} <span class="discret">— {% for t in e.typesAssures %}{{ t.libelle }}{{ not loop.last ? ', ' }}{% endfor %}</span></li>{% endfor %}</ul>
+</main>
+{% endblock %}

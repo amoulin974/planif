@@ -34,3 +34,12 @@ select, input { font: inherit; min-height: var(--pl-champ-hauteur); }
 .tableau thead th { background: var(--pl-marque); color: var(--pl-marque-texte); text-align: left; padding: var(--pl-espace-2); }
 .tableau td { padding: var(--pl-espace-2); border-bottom: 1px solid var(--pl-trait-fin); }
 .tableau code { font-family: var(--pl-police-famille-code); }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.message.attention { background: var(--pl-attention-fond); border-color: var(--pl-attention-bord); }
+.pastille { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; border-radius: var(--pl-rayon-pastille); padding: 1px 8px; border: 1px solid transparent; white-space: nowrap; }
+.pastille.succes { color: var(--pl-succes); background: var(--pl-succes-fond); border-color: var(--pl-succes-bord); }
+.pastille.attention { color: var(--pl-attention); background: var(--pl-attention-fond); border-color: var(--pl-attention-bord); }
+.pastille.bloquant { color: var(--pl-bloquant); background: var(--pl-bloquant-fond); border-color: var(--pl-bloquant-bord); }
+.pastille.info { color: var(--pl-info); background: var(--pl-info-fond); border-color: var(--pl-info-bord); }
+.pastille.neutre { color: var(--pl-texte-2); background: var(--pl-fond-calcule); border-color: var(--pl-trait-fin); font-weight: 400; }

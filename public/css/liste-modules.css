@@ -1,0 +1,57 @@
+/* Liste des modules (UC-34). Repris du wireframe de l'analyse (18/12/2026) ;
+   toutes les couleurs viennent des variables --pl-* de la charte. */
+
+.lm { max-width: 1340px; margin: 0 auto; }
+.lm-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 8px; }
+.lm-tete h1 { margin: 0; font-size: var(--pl-police-taille-xl); }
+.lm-annee { font-size: 14px; font-weight: 600; color: var(--pl-texte-2); }
+
+/* bascule Tous / Mes modules */
+.lm-bascule { display: inline-flex; border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); overflow: hidden; }
+.lm-bascule button { font: inherit; font-size: 13px; min-height: 32px; padding: 0 12px; border: 0; background: var(--pl-surface); color: var(--pl-texte); cursor: pointer; }
+.lm-bascule button + button { border-left: 1px solid var(--pl-trait-bloc); }
+.lm-bascule button[aria-checked=true] { background: var(--pl-accent); color: #fff; font-weight: 600; }
+.lm-bascule button[aria-checked=true]::before { content: "✓ "; }
+
+/* filtres */
+.lm-filtres { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 12px; background: var(--pl-surface); border: 1px solid var(--pl-trait-fin); border-radius: var(--pl-rayon-m); font-size: 13px; }
+.lm-filtres label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--pl-texte-2); }
+.lm-filtres select { min-height: var(--pl-champ-hauteur); padding: 0 6px; }
+.lm-regrouper { margin-left: auto; padding-left: 14px; border-left: 1px solid var(--pl-trait-fin); }
+.lm-cherche input { font: inherit; font-size: 13px; min-height: var(--pl-champ-hauteur); width: 16em; padding: 0 8px; border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); }
+.lm-actifs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; min-height: 28px; font-size: 13px; }
+.lm-filtre { font: inherit; font-size: 13px; min-height: 26px; border: 1px solid var(--pl-trait-bloc); background: var(--pl-fond-entete); color: var(--pl-texte-entete); border-radius: var(--pl-rayon-pastille); padding: 0 10px; cursor: pointer; }
+.lm-filtre:hover { border-color: var(--pl-texte); }
+.lm-actifs > #actifs { display: contents; }
+.lm-lien { font: inherit; font-size: 13px; background: none; border: 0; padding: 0 4px; color: var(--pl-accent); text-decoration: underline; cursor: pointer; }
+.lm-lien-promo { font-size: 13px; font-weight: 400; margin-left: 8px; }
+
+/* tableau */
+.lm-boite { background: var(--pl-surface); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); max-height: 70vh; overflow: auto; }
+.lm-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
+.lm-table thead th { position: sticky; top: 0; z-index: 2; background: var(--pl-marque); color: var(--pl-marque-texte); text-align: left; padding: 0; white-space: nowrap; }
+.lm-table thead button { font: inherit; font-weight: 600; color: inherit; background: transparent; border: 0; padding: 8px 8px; width: 100%; text-align: left; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.lm-table thead button:hover { text-decoration: underline; }
+.lm-tri { font-size: 12px; }
+.lm-table thead th[aria-sort=none] .lm-tri { visibility: hidden; }
+.lm-table thead th[aria-sort=none] button:hover .lm-tri, .lm-table thead th[aria-sort=none] button:focus-visible .lm-tri { visibility: visible; }
+.lm-table thead .pm-ref { margin-left: 6px; }
+.lm-table td { height: 36px; padding: 2px 8px; border-bottom: 1px solid var(--pl-trait-fin); vertical-align: middle; }
+.lm-table tbody tr[data-url] { cursor: pointer; }
+.lm-table tbody tr[data-url]:hover td { background: var(--pl-accent-fond); }
+.lm-table td a { font-weight: 600; color: var(--pl-texte); text-decoration: none; }
+.lm-table tr:hover td a, .lm-table td a:focus-visible { color: var(--pl-accent); text-decoration: underline; }
+.lm-table code { font: 12px var(--pl-police-famille-code); }
+.lm-promo { white-space: nowrap; margin-right: 6px; }
+.lm-etat { font-size: 12px; color: var(--pl-info); }
+.lm-groupe th { position: sticky; top: 36px; z-index: 1; background: var(--pl-fond-entete); color: var(--pl-texte-entete); text-align: left; padding: 6px 8px; font-size: 13px; border-bottom: 1px solid var(--pl-trait-bloc); }
+.lm-table .pm-pastille { font-size: 12px; padding: 1px 8px; }
+.lm-vide { padding: 32px; text-align: center; }
+.lm-vide p { margin: 0 0 8px; }
+.lm-table[hidden] { display: none; }
+.lm-court { max-width: 14em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-droite { text-align: right; }
+.lm-table a.pm-pastille { text-decoration: none; }
+.lm-table td { white-space: nowrap; }
+.lm-enregistre { color: var(--pl-attention); }
+.lm-table[hidden], .lm-vide[hidden] { display: none; }

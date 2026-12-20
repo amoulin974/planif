@@ -1,35 +1,51 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Modules {{ annee ? annee.code }} — La planif{% endblock %}
+{% block title %}Modules {{ annee.code }} — La planif{% endblock %}
+
+{% block stylesheets %}<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">{% endblock %}
 
 {% block body %}
-<main class="page">
-    <header class="tete-page">
-        <h1>Modules <span class="discret">{{ annee ? annee.code }}</span></h1>
-        <nav class="bascule" aria-label="Modules affichés">
-            <a href="{{ path('modules') }}" {% if not mes %}aria-current="page"{% endif %}>Tous les modules</a>
-            <a href="{{ path('modules', {mes: 1}) }}" {% if mes %}aria-current="page"{% endif %}>Mes modules</a>
-        </nav>
+<main class="page lm" id="lm">
+    {% if ecartees %}
+        <p class="message attention" role="status">⚠ Filtres enregistrés qui ne s'appliquent plus cette année, retirés&nbsp;: {{ ecartees|join(', ') }}.</p>
+    {% endif %}
+
+    <header class="lm-tete">
+        <h1>Modules <span class="discret">{{ annee.code }}</span></h1>
+        <div class="lm-bascule" role="radiogroup" aria-label="Modules affichés">
+            <button type="button" role="radio" id="f-tous" aria-checked="true">Tous les modules</button>
+            <button type="button" role="radio" id="f-mes" aria-checked="false">Mes modules</button>
+        </div>
     </header>
 
-    <p class="discret" role="status">{{ modules|length }} module{{ modules|length > 1 ? 's' }}</p>
-    {% if modules %}
-        <table class="tableau">
-            <thead><tr><th scope="col">Code Apogée</th><th scope="col">Module</th><th scope="col">Promotions</th><th scope="col">Pôle</th><th scope="col">Enseignants</th></tr></thead>
-            <tbody>
-            {% for m in modules %}
-                <tr>
-                    <td><code>{{ m.code }}</code></td>
-                    <td title="Nom officiel&nbsp;: {{ m.nomOfficiel }}">{{ m.nomUsuel }}</td>
-                    <td>{% for p in m.promotions %}{{ p.nomCourt }}{% if p.etat.value != 'ouverte' %} <span class="discret">({{ p.etat.value }})</span>{% endif %}{{ not loop.last ? ', ' }}{% endfor %}</td>
-                    <td>{{ m.pole ? m.pole.nom : '—' }}</td>
-                    <td>{% for e in m.enseignants %}{{ e.nomCourt }}{{ not loop.last ? ', ' }}{% endfor %}</td>
-                </tr>
-            {% endfor %}
-            </tbody>
+    <form class="lm-filtres" id="filtres" role="search" aria-label="Filtrer les modules" autocomplete="off">
+        <label class="lm-cherche">Chercher <input type="search" id="f-texte" placeholder="nom ou code Apogée"></label>
+        <label>Périmètre <select id="f-perimetre"><option value="">Tout mon périmètre</option>{% for o in options.perimetre %}<option value="{{ o.valeur }}">{{ o.libelle }}</option>{% endfor %}</select></label>
+        <label>Promotion <select id="f-promo"><option value="">Toutes</option>{% for o in options.promo %}<option value="{{ o.valeur }}">{{ o.libelle }}</option>{% endfor %}</select></label>
+        <label>Parcours <select id="f-parcours"><option value="">Tous</option>{% for o in options.parcours %}<option value="{{ o.valeur }}">{{ o.libelle }}</option>{% endfor %}</select></label>
+        <label>Nature <select id="f-nature"><option value="">Toutes</option>{% for o in options.nature %}<option value="{{ o.valeur }}">{{ o.libelle }}</option>{% endfor %}</select></label>
+        <label>Pôle <select id="f-pole"><option value="">Tous</option>{% for o in options.pole %}<option value="{{ o.valeur }}">{{ o.libelle }}</option>{% endfor %}</select></label>
+        <label class="lm-regrouper">Regrouper <select id="f-groupe"><option value="">non</option>{% for o in options.groupe %}<option value="{{ o.valeur }}">{{ o.libelle }}</option>{% endfor %}</select></label>
+    </form>
+
+    <div class="lm-actifs"><span class="discret" id="compte" role="status"></span><span id="actifs"></span><span class="lm-enregistre discret" id="enregistre" aria-live="polite"></span></div>
+
+    <div class="lm-boite">
+        <table class="lm-table" id="table">
+            <caption class="sr">Modules de l'année {{ annee.code }}&nbsp;; cliquez sur une ligne pour ouvrir le module</caption>
+            <thead><tr id="tete"></tr></thead>
+            <tbody id="corps"></tbody>
         </table>
-    {% else %}
-        <p><strong>Aucun module.</strong> {% if mes %}Vous n'enseignez dans aucun module cette année.{% endif %}</p>
-    {% endif %}
+        <div class="lm-vide" id="vide" hidden></div>
+    </div>
 </main>
+
+<script type="application/json" id="donnees">{{ {
+    lignes: lignes,
+    filtres: filtres,
+    jeton: csrf_token('filtres'),
+    urlFiltres: path('modules_filtres'),
+}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
 {% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/liste-modules.js') }}"></script>{% endblock %}
