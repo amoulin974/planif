@@ -804,12 +804,12 @@
         const total = (f) => fmt(bilanMaquette.length ? f : 0);
         p.innerHTML = `<div class="pm-maq-tete"><h2 id="maq-titre">Heures étudiant face à la maquette <span class="pm-ref">3.6.1</span></h2>
             <button type="button" class="pm-btn pm-petit pm-leger" id="maq-fermer" aria-label="Fermer le détail de la maquette">×</button></div>
-            <p class="pm-discret">Par élément, tous modules de l'élément confondus. Un type aux promotions réunies compte sur l'élément de la promotion qui porte ; sinon, chaque promotion compte ses heures sur l'élément de sa maquette.</p>` +
+            <p class="pm-discret">Par élément de maquette et code Apogée, tous les modules de ce code confondus. Un type aux promotions réunies compte sur l'élément de la promotion qui porte ; sinon, chaque promotion compte ses heures sur l'élément de sa maquette.</p>` +
             bilanMaquette.map((bm) => {
                 const L = bm.lignes, S = (f) => L.reduce((a, l) => a + f(l), 0);
                 const rTot = Math.round(S((l) => l.reste) * 10) / 10;
                 return `<table class="pm-maq-table">
-                <caption>${esc(bm.el.code)} ${esc(bm.el.libelle)}, ${esc(bm.el.maquette)}${bm.el.porteuse ? ' (porteuse)' : ''}</caption>
+                <caption>${esc(bm.el.code)} ${esc(bm.el.libelle)}${bm.el.apogee ? ` · code Apogée ${esc(bm.el.apogee)}` : ''}, ${esc(bm.el.maquette)}${bm.el.porteuse ? ' (porteuse)' : ''}</caption>
                 <thead><tr><th scope="col">Module</th>${L.map((l) => `<th scope="col">${esc(l.nature)}</th>`).join('')}<th scope="col">Total</th></tr></thead>
                 <tbody>
                     <tr class="pm-maq-ce"><th scope="row">${esc(identite.nomUsuel)} <span class="pm-discret">(ce module${bm.promosEl.length ? ' : ' + esc(bm.promosEl.join(', ')) : ', aucune promotion de cette maquette'})</span></th>${L.map((l) => `<td>${fr(l.ce)}</td>`).join('')}<td>${fr(S((l) => l.ce))}</td></tr>

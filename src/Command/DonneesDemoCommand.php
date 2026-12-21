@@ -239,6 +239,12 @@ class DonneesDemoCommand extends Command
         $r301fa = $module('R3.01', 'Dév web alternants', 'R3.01 Dev Web FA', 'Développement', ['S3 A FA'], [
             'td' => [NatureSeance::TD, 1.5, 'TD', 'TD'], 'tp' => [NatureSeance::TP, 3, 'TP standard', 'TP'],
         ], [['emoreau', ['td', 'tp']]]);
+        // les alternants ont leur propre code Apogée : leurs heures ne s'additionnent pas à celles des initiaux (3.6.1)
+        $r301fa->getElements()->first()->setCodeApogee('R301-FA');
+        // même élément, même code Apogée : ses heures s'additionnent à celles de « Dév web »
+        $atelier = $module('R3.01', 'Atelier web', 'R3.01 Atelier', 'Développement', ['S3 A FI', 'S3 D FI'], [
+            'tp' => [NatureSeance::TP, 1.5, 'TP standard', 'TP'],
+        ], [['cpetit', ['tp']]]);
         $module('R3.04', 'Qualité de dév.', 'R3.04 Qualite', 'Développement', ['S3 A FI'], [
             'cm' => [NatureSeance::CM, 1.5, 'CM', 'Amphi'], 'tp' => [NatureSeance::TP, 3, 'TP dangereux', 'TP'],
         ], [['bmartin', ['cm', 'tp']], ['emoreau', ['tp']]]);
@@ -283,6 +289,9 @@ class DonneesDemoCommand extends Command
         [$faTd, $faTp] = $r301fa->getTypesSeance()->toArray();
         foreach ([0, 1, 2, 3, 6, 7] as $i) { $case($fa, $faTd, $i, 1); }
         foreach ([2, 3] as $i) { $case($fa, $faTp, $i, 1); }
+        [$at] = $atelier->getEnseignants()->toArray();
+        [$atTp] = $atelier->getTypesSeance()->toArray();
+        foreach ([8, 9] as $i) { $case($at, $atTp, $i, 3); }
         [$hf, $gr] = $r310->getEnseignants()->toArray();
         [$c310, $t310] = $r310->getTypesSeance()->toArray();
         foreach (range(0, 3) as $i) { $case($hf, $c310, $i, 1); }

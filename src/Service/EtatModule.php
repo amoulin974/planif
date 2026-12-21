@@ -332,7 +332,7 @@ class EtatModule
     }
 
     /**
-     * Maquette : pour chaque élément du module, les heures étudiant des autres modules de l'élément (même année).
+     * Maquette : pour chaque élément du module, les heures étudiant des autres modules du même élément avec le même code Apogée (même année).
      * Les heures de ce module sont recalculées dans le navigateur à chaque saisie, avec la même règle (21/12/2026) :
      * un type aux promotions réunies compte sur l'élément de la promotion qui porte, sinon sur l'élément de chaque promotion.
      *
@@ -346,7 +346,8 @@ class EtatModule
             $autres = [];
             foreach ($this->em->getRepository(ModuleElement::class)->findBy(['element' => $el]) as $x) {
                 $mod = $x->getModule();
-                if ($mod === $m || $mod->getAnnee() !== $m->getAnnee()) {
+                // même élément et même code Apogée (règle du 21/12/2026) : les alternants, sous un autre code, ne s'additionnent pas
+                if ($mod === $m || $mod->getAnnee() !== $m->getAnnee() || $x->getCodeApogee() !== $me->getCodeApogee()) {
                     continue;
                 }
                 $autres[] = [
@@ -357,6 +358,7 @@ class EtatModule
             }
             $r[] = [
                 'code' => $el->getCode(),
+                'apogee' => $me->getCodeApogee(),
                 'libelle' => $el->getLibelle(),
                 'maquette' => $el->getMaquette(),
                 'formation' => $el->getFormation()?->getNom(),
