@@ -5,3 +5,4 @@
 /.env.*.local
 /.phpunit.cache/
 /public/bundles/
+__pycache__/

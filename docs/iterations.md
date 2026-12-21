@@ -15,6 +15,7 @@ Actions : 3.1.1, 3.1.3, 3.4.1 à 3.4.7, 3.5.1 à 3.5.8, 3.5.10, 3.6.1, 3.6.2. C
 | Contrôles : totaux, maquette par élément et par module, séances par groupe, charge de la promotion, alertes | fait (21/12/2026) ; colonne des alertes de la liste des modules à faire |
 | Saisie à plusieurs : rafraîchissement toutes les 5 s, présence et case de chacun, conflit sur une case, coupure de connexion | fait (21/12/2026) |
 | Entête en onglets (Quoi, Qui étudie, Comment, Avec qui) et un seul ascenseur, celui de la grille, repris du wireframe | fait (21/12/2026) |
+| Colonnes « Autonomie » (ex-« Sans enseignant », 3.5.3) et « À pourvoir » (enseignant à trouver, bloque l'export, « Attribuer… », 3.5.11, avancée de l'itération 2) | fait (22/12/2026) |
 | Hors itération 1 : « Modifié depuis l'export » (export Hyperplanning), Historique, page d'une promotion (lien depuis les découpages) | — |
 
 Choix techniques (18/12/2026) : Symfony + Twig + JavaScript, MariaDB, dépôt public. Saisie à plusieurs par rafraîchissement régulier dans l'itération 1 ; Mercure plus tard si le serveur de production le permet, sans changer l'écran.
