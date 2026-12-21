@@ -1,0 +1,81 @@
+# Vérifications à chaque envoi sur GitHub : une coche verte ou une croix rouge sur chaque commit, avant le déploiement.
+name: Vérifications
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verifications-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  serveur:
+    name: Serveur (configuration, migrations MariaDB, PHPUnit)
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci
+          MARIADB_DATABASE: planif
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      APP_ENV: dev
+      APP_SECRET: ci
+      # base de la production (MariaDB 11.4) ; les tests PHPUnit, eux, utilisent SQLite (.env.test)
+      MARIADB_URL: mysql://root:ci@127.0.0.1:3306/planif?serverVersion=11.4.0-MariaDB&charset=utf8mb4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, pdo_mysql, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - name: Dépendances (versions du composer.lock)
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Templates, configuration, conteneur
+        run: |
+          php bin/console lint:twig templates
+          php bin/console lint:yaml config
+          php bin/console lint:container
+      - name: Migrations sur MariaDB 11.4, comme en production
+        run: DATABASE_URL="$MARIADB_URL" php bin/console doctrine:migrations:migrate --no-interaction
+      - name: Entités et migrations d'accord
+        run: DATABASE_URL="$MARIADB_URL" php bin/console doctrine:schema:validate
+      - name: Données de démonstration sur MariaDB
+        run: DATABASE_URL="$MARIADB_URL" php bin/console app:donnees-demo --oui
+      - name: Tests du serveur (PHPUnit)
+        run: vendor/bin/phpunit
+
+  ecran:
+    name: Écran d'un module (Playwright)
+    needs: serveur
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - name: Dépendances PHP
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Playwright et Chromium
+        run: |
+          pip install pytest playwright
+          python -m playwright install --with-deps chromium
+      - name: Tests de l'écran
+        run: python -m pytest tests/e2e -v

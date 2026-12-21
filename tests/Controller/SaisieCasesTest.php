@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Tests\AvecDonneesDeDemo;
+
+/** Saisie de la grille : chaque case s'enregistre seule, avec son numéro de version (T1), et le serveur vérifie tout (NF1). */
+class SaisieCasesTest extends AvecDonneesDeDemo
+{
+    private function cases(string $module, array $cases): array
+    {
+        [$statut, $r] = $this->json("/modules/{$this->module($module)->getId()}/cases", ['cases' => $cases]);
+        self::assertSame(200, $statut);
+
+        return $r;
+    }
+
+    public function testUneCaseSEnregistreEtSaVersionAugmente(): void
+    {
+        $this->connecter('adurand');
+        $m = $this->module('Dév web');
+        $e = $this->etat($m);
+        $cle = 'S50|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
+        self::assertArrayNotHasKey($cle, $e['cases']);
+
+        $r = $this->cases('Dév web', [['cle' => $cle, 'n' => 2, 'v' => 0]]);
+        self::assertSame([$cle => 1], $r['ok']);
+        $r = $this->cases('Dév web', [['cle' => $cle, 'n' => 1.5, 'v' => 1]]);
+        self::assertSame([$cle => 2], $r['ok']);
+
+        $c = $this->etat($m)['cases'][$cle];
+        self::assertSame([1.5, 2, 'A. Durand'], [$c['n'], $c['v'], $c['par']]);
+    }
+
+    public function testUneVersionDepasseeNEcrasePasLaCase(): void
+    {
+        $this->connecter('adurand');
+        $e = $this->etat($this->module('Dév web'));
+        $cle = 'S50|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'TD', 1.5);
+        $this->cases('Dév web', [['cle' => $cle, 'n' => 2, 'v' => 0]]);
+
+        // une deuxième personne, qui n'a pas encore vu cette saisie, enregistre 4 sur la même case
+        $this->connecter('bmartin');
+        $r = $this->cases('Dév web', [['cle' => $cle, 'n' => 4, 'v' => 0]]);
+        self::assertSame([], $r['ok']);
+        self::assertSame(2.0, (float) $r['conflits'][$cle]['n']);
+        self::assertSame('A. Durand', $r['conflits'][$cle]['par']);
+        self::assertSame(2.0, (float) $this->etat($this->module('Dév web'))['cases'][$cle]['n']);
+
+        // « Garder la mienne » : renvoyée avec la version vue dans le conflit, elle passe
+        $r = $this->cases('Dév web', [['cle' => $cle, 'n' => 4, 'v' => $r['conflits'][$cle]['v']]]);
+        self::assertArrayHasKey($cle, $r['ok']);
+    }
+
+    public function testUneCaseVideeGardeSaVersion(): void
+    {
+        $this->connecter('adurand');
+        $e = $this->etat($this->module('Dév web'));
+        $cle = 'S50|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
+        $this->cases('Dév web', [['cle' => $cle, 'n' => 3, 'v' => 0]]);
+        self::assertSame([$cle => 2], $this->cases('Dév web', [['cle' => $cle, 'n' => 0, 'v' => 1]])['ok']);
+        // qui croit la case jamais saisie (version 0) ne l'écrase pas
+        self::assertArrayHasKey($cle, $this->cases('Dév web', [['cle' => $cle, 'n' => 5, 'v' => 0]])['conflits']);
+    }
+
+    public function testPasDeSeanceUneSemaineOuUnePromotionNAPasCours(): void
+    {
+        // SQL : S3 A FI et S3 A FA, qui est en entreprise en S41 et S42
+        $this->connecter('fgarnier');
+        $e = $this->etat($this->module('SQL'));
+        $cle = 'S41|' . $this->idEnseignant($e, 'F. Garnier') . '|' . $this->idType($e, 'TD', 1.5);
+        $r = $this->cases('SQL', [['cle' => $cle, 'n' => 1, 'v' => 0]]);
+        self::assertStringContainsString('semaine sans cours', $r['refus'][$cle]);
+        // vider reste permis, pour « Déplacer vers… »
+        self::assertArrayHasKey($cle, $this->cases('SQL', [['cle' => $cle, 'n' => 0, 'v' => 0]])['ok']);
+    }
+
+    public function testRefusDesCasesImpossibles(): void
+    {
+        $this->connecter('adurand');
+        $e = $this->etat($this->module('Dév web'));
+        $durand = $this->idEnseignant($e, 'A. Durand');
+        $autreModule = $this->idType($this->etat($this->module('SQL')), 'TD', 1.5);
+        $r = $this->cases('Dév web', [
+            ['cle' => "S50|$durand|" . $this->idType($e, 'TP', 3.0, 'TP dangereux'), 'n' => 1, 'v' => 0],
+            ['cle' => "S50|$durand|" . $this->idType($e, 'CM', 1.5), 'n' => 150, 'v' => 0],
+            ['cle' => "S50|$durand|" . $this->idType($e, 'TD', 1.5), 'n' => -1, 'v' => 0],
+            ['cle' => "S50|$durand|$autreModule", 'n' => 1, 'v' => 0],
+            ['cle' => "S99|$durand|" . $this->idType($e, 'CM', 1.5), 'n' => 1, 'v' => 0],
+            ['cle' => 'nimporte', 'n' => 1, 'v' => 0],
+        ]);
+        self::assertSame([], $r['ok']);
+        self::assertCount(6, $r['refus']);
+        self::assertStringContainsString("n'assure pas", $r['refus']["S50|$durand|" . $this->idType($e, 'TP', 3.0, 'TP dangereux')]);
+        self::assertStringContainsString('invalide', $r['refus']["S50|$durand|" . $this->idType($e, 'CM', 1.5)]);
+    }
+
+    public function testSalleEvaluationEtGroupes(): void
+    {
+        $this->connecter('bmartin');
+        $e = $this->etat($this->module('Dév web'));
+        $tp = $this->idType($e, 'TP', 3.0, 'TP dangereux');
+        $cle = 'S50|' . $this->idEnseignant($e, 'B. Martin') . "|$tp";
+        $r = $this->cases('Dév web', [['cle' => $cle, 'n' => 2, 'v' => 0, 'salle' => 'TP double', 'eval' => true, 'grp' => ['0:S3A-TP1a', '1:S3A-TP1b']]]);
+        self::assertArrayHasKey($cle, $r['ok']);
+        $c = $this->etat($this->module('Dév web'))['cases'][$cle];
+        self::assertSame(['TP double', true, ['0:S3A-TP1a', '1:S3A-TP1b']], [$c['salle'], $c['eval'], $c['grp']]);
+
+        // la salle par défaut du type n'est pas enregistrée comme un changement
+        $this->cases('Dév web', [['cle' => $cle, 'n' => 2, 'v' => $c['v'], 'salle' => 'TP']]);
+        self::assertNull($this->etat($this->module('Dév web'))['cases'][$cle]['salle']);
+    }
+
+    public function testRemarquesEtOrdreDUneSemaine(): void
+    {
+        $this->connecter('adurand');
+        $m = $this->module('Dév web');
+        [$statut] = $this->json("/modules/{$m->getId()}/semaines", ['semaines' => [['s' => 'S50', 'plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => false]]]);
+        self::assertSame(200, $statut);
+        self::assertSame(['plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => false], $this->etat($m)['remarques']['S50']);
+    }
+}

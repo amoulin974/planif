@@ -58,20 +58,20 @@ class ListeModules
                 }
             }
             $el = $m->getElementPrincipal();
-            $parcours = array_values(array_unique(array_map(static fn (Promotion $p) => $p->getParcours() ?? 'commun', $m->getPromotions()->toArray())));
+            $parcours = array_values(array_unique(array_map(static fn (Promotion $p) => $p->getParcours() ?? 'commun', $m->getPromotions()->getValues())));
             $lignes[] = [
                 'id' => $m->getId(),
                 'url' => $this->urls->generate('module', ['id' => $m->getId()]),
                 'code' => $m->getElements()->first() ? $m->getElements()->first()->getCodeApogee() : '',
                 'nom' => $m->getNomUsuel(),
                 'officiel' => $m->getNomOfficiel(),
-                'promos' => array_map(static fn (Promotion $p) => ['nom' => $p->getNomCourt(), 'etat' => $p->getEtat()->value], $m->getPromotions()->toArray()),
+                'promos' => array_map(static fn (Promotion $p) => ['nom' => $p->getNomCourt(), 'etat' => $p->getEtat()->value], $m->getPromotions()->getValues()),
                 'parcours' => \count($parcours) > 1 ? ['commun', ...$parcours] : $parcours,
                 'nature' => $el?->getNature()->value ?? '',
                 'pole' => $m->getPole()?->getNom() ?? '',
                 'formation' => $m->getFormationPorteuse()->getId(),
                 'departement' => $m->getFormationPorteuse()->getDepartement()?->getId(),
-                'ens' => array_map(static fn ($e) => $e->getNomCourt(), $m->getEnseignants()->toArray()),
+                'ens' => array_map(static fn ($e) => $e->getNomCourt(), $m->getEnseignants()->getValues()),
                 'mes' => $m->estEnseignant($moi),
                 'heures' => [round($planifie, 1), $el ? (float) array_sum($el->getHeures()) : 0.0],
                 'lecture' => $this->lectureSeule($m, $moi),

@@ -44,3 +44,9 @@ Repris du wireframe de l'analyse (`templates/wireframe/module.html.twig` du dép
 - `EnregistrementModule` vérifie tout (NF1) : jeton, droit de modification (`ListeModules::lectureSeule`), case existante, enseignant qui assure le type, semaine où toutes les promotions ont cours (vider reste permis sur une semaine grisée), nombre de 0 à 99,9. Une case dont la version a changé n'est pas écrasée (T1) : le conflit revient avec la valeur enregistrée et son auteur, l'écran propose « Garder la mienne » ou « Prendre la sienne ». Une case vidée est gardée à 0 pour que sa version continue.
 - Coupure de connexion : saisie suspendue, saisies non confirmées listées et renvoyées au rafraîchissement suivant qui aboutit.
 - Maquette (3.6.1, règle du 21/12/2026) : par élément de maquette et code Apogée, tous les modules de ce code confondus (les alternants, sous un autre code, ne s'additionnent pas aux initiaux) ; un type aux promotions réunies compte sur l'élément de la promotion qui porte, sinon sur l'élément de chaque promotion. Les heures des autres modules viennent du serveur ; celles du module sont recalculées dans le navigateur à chaque saisie.
+
+## Tests et intégration continue
+
+- `tests/` (PHPUnit) : chaque test repart d'une copie de la base SQLite de démonstration (`tests/bootstrap.php`, `AvecDonneesDeDemo`) et appelle l'application comme le navigateur (personne connectée, JSON, jeton). Ils couvrent les droits (NF1), les versions des cases (T1), les refus du serveur, l'entête et la règle de la maquette.
+- `tests/e2e/` (pytest + Playwright) : le serveur intégré de PHP sur une base SQLite jetable, remise à zéro avant chaque test ; parcours essentiels de l'écran d'un module, à deux personnes, coupure de connexion comprise. Toute erreur JavaScript fait échouer le test.
+- `.github/workflows/verifications.yml` : configuration, migrations et `doctrine:schema:validate` sur MariaDB 11.4, données de démonstration sur MariaDB, PHPUnit, puis Playwright.

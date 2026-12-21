@@ -43,7 +43,7 @@ class EtatModule
     /** @return array<string, mixed> */
     public function etat(Module $m, Personne $moi): array
     {
-        $promos = $m->getPromotions()->toArray();
+        $promos = $m->getPromotions()->getValues();
         [$calendrier, $lundis, $etats] = $this->calendrier($promos);
         $autresPromos = array_values(array_filter(
             $this->em->getRepository(Promotion::class)->findBy(['annee' => $m->getAnnee()], ['nomCourt' => 'ASC']),
@@ -75,7 +75,7 @@ class EtatModule
                     'codeApogee' => $me->getCodeApogee(),
                     'codes' => $me->getElement()->getCodesApogee(),
                     'porteuse' => $me->getElement()->getFormation() === $m->getFormationPorteuse(),
-                ], $m->getElements()->toArray()),
+                ], $m->getElements()->getValues()),
             ],
             'poles' => array_map(static fn (Pole $p) => ['id' => $p->getId(), 'nom' => $p->getNom()],
                 $this->em->getRepository(Pole::class)->findBy(['formation' => $m->getFormationPorteuse()], ['nom' => 'ASC'])),
@@ -95,14 +95,14 @@ class EtatModule
                 ) ?: []),
                 'reunir' => $t->isReunirPromotions(),
                 'porteuse' => $t->getPorteuseEffective()?->getNomCourt(),
-            ], $m->getTypesSeance()->toArray()),
+            ], $m->getTypesSeance()->getValues()),
             'enseignants' => array_map(static fn (EnseignantModule $e) => [
                 'id' => $e->estSansEnseignant() ? 0 : $e->getId(),
                 'personne' => $e->getPersonne()?->getId(),
                 'nom' => $e->estSansEnseignant() ? 'Sans enseignant' : $e->getPersonne()->getNomCourt(),
                 'complet' => $e->estSansEnseignant() ? 'Sans enseignant (autonomie)' : $e->getPersonne()->getNomComplet(),
-                't' => array_map(static fn (TypeSeance $t) => $t->getId(), $e->getTypesAssures()->toArray()),
-            ], $m->getEnseignants()->toArray()),
+                't' => array_map(static fn (TypeSeance $t) => $t->getId(), $e->getTypesAssures()->getValues()),
+            ], $m->getEnseignants()->getValues()),
             'autresEnseignants' => $this->autresEnseignants($m),
             'cases' => $this->cases($m),
             'remarques' => $this->remarques($m),
@@ -194,8 +194,8 @@ class EtatModule
                 'nom' => $d->getNom(),
                 'nature' => $d->getNature()->value,
                 'n' => $d->getGroupes()->count(),
-                'ids' => array_map(static fn (Groupe $g) => implode(' + ', $g->getIdentifiantsHyperplanning()) ?: $g->getLibelle(), $d->getGroupes()->toArray()),
-            ], $p->getDecoupages()->toArray());
+                'ids' => array_map(static fn (Groupe $g) => implode(' + ', $g->getIdentifiantsHyperplanning()) ?: $g->getLibelle(), $d->getGroupes()->getValues()),
+            ], $p->getDecoupages()->getValues());
         }
 
         return $r ?: (object) [];
@@ -204,7 +204,7 @@ class EtatModule
     /** @return list<array{id: int, nom: string, complet: string}> */
     private function autresEnseignants(Module $m): array
     {
-        $dans = array_filter(array_map(static fn (EnseignantModule $e) => $e->getPersonne()?->getId(), $m->getEnseignants()->toArray()));
+        $dans = array_filter(array_map(static fn (EnseignantModule $e) => $e->getPersonne()?->getId(), $m->getEnseignants()->getValues()));
 
         return array_values(array_map(static fn (Personne $p) => ['id' => $p->getId(), 'nom' => $p->getNomCourt(), 'complet' => $p->getNomComplet()],
             array_filter($this->em->getRepository(Personne::class)->findBy([], ['nom' => 'ASC', 'prenom' => 'ASC']), static fn (Personne $p) => !\in_array($p->getId(), $dans, true))));

@@ -12,6 +12,7 @@ L'analyse (besoins, cas d'utilisation, dictionnaire des données, décisions, wi
 - Couleurs et styles : variables `--pl-*` de la charte (`public/charte/charte-planif.css`) ; une information n'est jamais portée par la seule couleur.
 - Droits vérifiés par le serveur à chaque requête (NF1) ; chaque case de la grille s'enregistre seule, avec un numéro de version (T1) : jamais d'écrasement silencieux.
 - Une modification d'entité s'accompagne d'une migration (`migrations/`), écrite pour MariaDB.
+- Une règle ou un comportement nouveau s'accompagne de son test : PHPUnit pour le serveur (`tests/`), Playwright pour l'écran (`tests/e2e/`). L'intégration continue (`.github/workflows/verifications.yml`) doit rester verte.
 
 ## Commandes
 
@@ -19,6 +20,8 @@ L'analyse (besoins, cas d'utilisation, dictionnaire des données, décisions, wi
 docker compose up                                                   # site sur http://localhost:8082
 docker compose exec app php bin/console app:donnees-demo --oui      # données de démonstration
 docker compose exec app php bin/console doctrine:migrations:migrate
+docker compose exec app vendor/bin/phpunit                         # tests du serveur
+python -m pytest tests/e2e                                          # tests de l'écran (Playwright)
 ```
 
 ## Documentation

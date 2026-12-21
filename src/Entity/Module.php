@@ -27,7 +27,7 @@ class Module
     private bool $horsPresence = false;
 
     /** Numéro de version de l'entête : une modification faite sur une version dépassée est refusée (T1) */
-    #[ORM\Column]
+    #[ORM\Column(options: ['default' => 1])]
     private int $versionEntete = 1;
 
     /** @var Collection<int, Promotion> */
