@@ -45,6 +45,15 @@ Repris du wireframe de l'analyse (`templates/wireframe/module.html.twig` du dép
 - Coupure de connexion : saisie suspendue, saisies non confirmées listées et renvoyées au rafraîchissement suivant qui aboutit.
 - Maquette (3.6.1, règle du 21/12/2026) : par élément de maquette et code Apogée, tous les modules de ce code confondus (les alternants, sous un autre code, ne s'additionnent pas aux initiaux) ; un type aux promotions réunies compte sur l'élément de la promotion qui porte, sinon sur l'élément de chaque promotion. Les heures des autres modules viennent du serveur ; celles du module sont recalculées dans le navigateur à chaque saisie.
 
+## Temps réel avec Mercure (cible du serveur de l'IUT, 21/12/2026)
+
+Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app` et `base` du `docker-compose.yml`, plus un hub Mercure (image `dunglas/mercure`) derrière le même domaine en HTTPS (`/.well-known/mercure`). Le serveur PHP reste seul à enregistrer et à vérifier (droits, versions) ; Mercure ne fait que prévenir.
+
+- Après chaque enregistrement réussi (cases, semaines, entête), le serveur publie sur le sujet du module un court message : clés et versions modifiées, auteur. Aucune donnée de séance ne passe par le hub.
+- Le navigateur s'abonne au sujet de son module avec un jeton signé par le serveur, propre à la personne et au module, valable quelques minutes. À chaque message, il appelle `rafraichir()` : l'état vient toujours du serveur PHP et passe par `fusionner()`, qui ne change pas.
+- La présence (case active) passe par une requête courte au serveur, publiée de la même façon.
+- Le rafraîchissement régulier reste en secours, espacé (30 s) quand le hub répond, immédiat à la reconnexion ; sans hub (o2switch), il reste à 5 s.
+
 ## Tests et intégration continue
 
 - `tests/` (PHPUnit) : chaque test repart d'une copie de la base SQLite de démonstration (`tests/bootstrap.php`, `AvecDonneesDeDemo`) et appelle l'application comme le navigateur (personne connectée, JSON, jeton). Ils couvrent les droits (NF1), les versions des cases (T1), les refus du serveur, l'entête et la règle de la maquette.

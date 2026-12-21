@@ -17,3 +17,5 @@ Actions : 3.1.1, 3.1.3, 3.4.1 à 3.4.7, 3.5.1 à 3.5.8, 3.5.10, 3.6.1, 3.6.2. C
 | Hors itération 1 : « Modifié depuis l'export » (export Hyperplanning), Historique, page d'une promotion (lien depuis les découpages) | — |
 
 Choix techniques (18/12/2026) : Symfony + Twig + JavaScript, MariaDB, dépôt public. Saisie à plusieurs par rafraîchissement régulier dans l'itération 1 ; Mercure plus tard si le serveur de production le permet, sans changer l'écran.
+
+Déploiement (21/12/2026) : sur o2switch (hébergement mutualisé), la saisie à plusieurs reste au rafraîchissement toutes les 5 s. Sur le serveur de l'IUT, où toute image Docker est permise, la cible est Docker Compose (application, MariaDB 11.4, hub Mercure `dunglas/mercure`) : PHP publie chaque enregistrement réussi, Mercure prévient les navigateurs, le rafraîchissement reste en secours. Voir `docs/architecture.md`, « Temps réel avec Mercure ».
