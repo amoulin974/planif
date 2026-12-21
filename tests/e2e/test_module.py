@@ -212,7 +212,8 @@ def test_colonne_a_pourvoir_bloque_l_export_puis_s_attribue(ouvrir):
     page.wait_for_function("document.getElementById('compteurs').textContent.includes('bloque')")
     page.click('#compteurs .pm-pastille.bloquant')
     assert 'à pourvoir' in page.inner_text('#alertes')
-    page.click('#ong-ens')
+    page.click('#compteurs .pm-pastille.bloquant')  # referme le panneau des alertes, qui peut couvrir l'entête
+    assert page.locator('#alertes').is_hidden()
     page.get_by_role('button', name='Attribuer…').click()
     page.locator('.pm-remplacer select').select_option(label='Damien Leroy')
     page.locator('.pm-remplacer .pm-principal').click()
