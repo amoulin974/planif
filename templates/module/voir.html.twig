@@ -33,7 +33,7 @@
             </div>
             <div class="pm-alertes" id="alertes" hidden></div>
             <div class="pm-aide-panneau" id="aide-panneau" role="dialog" aria-labelledby="aide-titre" hidden>
-                <div class="pm-aide-tete"><h2 id="aide-titre">Raccourcis clavier</h2><button type="button" class="pm-btn pm-petit pm-leger" id="aide-fermer" aria-label="Fermer les raccourcis">×</button></div>
+                <div class="pm-aide-tete"><h2 id="aide-titre">Raccourcis clavier et légende</h2><button type="button" class="pm-btn pm-petit pm-leger" id="aide-fermer" aria-label="Fermer les raccourcis et la légende">×</button></div>
                 <table>
                     <tr><th scope="row"><kbd>flèches</kbd></th><td>se déplacer d'une case</td></tr>
                     <tr><th scope="row">taper un nombre</th><td>remplace la valeur de la case ; la virgule est acceptée (1,5)</td></tr>
@@ -51,6 +51,17 @@
                     <tr><th scope="row">colonne Remarques</th><td>remarques et ordre entre les types de la semaine (<kbd>Maj</kbd> ou <kbd>Ctrl</kbd>+clic pour plusieurs semaines)</td></tr>
                     <tr><th scope="row"><kbd>?</kbd></th><td>ouvrir ou fermer cette aide</td></tr>
                 </table>
+                <h3 class="pm-aide-sous">Légende de la grille</h3>
+                <p class="pm-legende">
+                    <span><span class="pm-ex pm-salle-changee"></span> salle différente de la salle par défaut (bouton « Salles » pour les voir toutes)</span>
+                    <span><span class="pm-e" style="position:static">É</span> évaluation</span>
+                    <span><span class="pm-ic bloquant">⛔</span> bloque l'export ou non enregistrée</span>
+                    <span><span class="pm-ic attention">⚠</span> à vérifier</span>
+                    <span>bande hachurée : semaine sans cours</span>
+                    <span>🔒 ligne grisée : une promotion du module n'a pas cours, lecture seule</span>
+                    <span><span class="pm-ex pm-grp-choisi"></span> groupes choisis à la main (sinon répartis dans l'ordre des colonnes)</span>
+                    <span>cadre de couleur et initiales : case où travaille quelqu'un d'autre (nom au survol)</span>
+                </p>
             </div>
         </header>
         <section class="pm-maquette" id="maq-panneau" aria-labelledby="maq-titre" tabindex="-1" hidden></section>
@@ -59,16 +70,22 @@
         <div class="pm-bandeau succes" id="b-reco" hidden></div>
     </div>
 
-    {# entête repliable : identité, promotions, types, enseignants (ordre du paramétrage) #}
+    {# entête repliable en onglets (21/12/2026) : noms, promotions, types, enseignants ; même ordre en création et en modification #}
     <details class="pm-entete" id="entete">
         <summary>
             <strong>Entête</strong>
             <span class="pm-discret" id="resume"></span>
             <span class="pm-entete-lien" id="lien-entete">Modifier l'entête</span>
         </summary>
+        <div class="pm-onglets" role="tablist" aria-label="Parties de l'entête" id="onglets">
+            <button type="button" role="tab" id="ong-noms" aria-controls="pan-noms" data-onglet="noms"><span class="pm-onglet-nom">Noms et maquette</span> <span class="pm-onglet-q">· Quoi ?</span><span class="pm-onglet-pastille" hidden></span></button>
+            <button type="button" role="tab" id="ong-promos" aria-controls="pan-promos" data-onglet="promos"><span class="pm-onglet-nom">Promotions</span> <span class="pm-onglet-q">· Qui étudie ?</span><span class="pm-onglet-pastille" hidden></span></button>
+            <button type="button" role="tab" id="ong-types" aria-controls="pan-types" data-onglet="types"><span class="pm-onglet-nom">Types de séance</span> <span class="pm-onglet-q">· Comment ?</span><span class="pm-onglet-pastille" hidden></span></button>
+            <button type="button" role="tab" id="ong-ens" aria-controls="pan-ens" data-onglet="ens"><span class="pm-onglet-nom">Enseignants</span> <span class="pm-onglet-q">· Avec qui ?</span><span class="pm-onglet-pastille" hidden></span></button>
+        </div>
         <div class="pm-entete-corps" id="entete-corps">
-            <section>
-                <h3>Identité <span class="pm-ref">3.4.1</span></h3>
+            <section role="tabpanel" id="pan-noms" aria-labelledby="ong-noms" tabindex="0" hidden>
+                <p class="pm-onglet-ref"><span class="pm-ref">3.4.1</span></p>
                 <dl class="pm-dl">
                     <dt>Nom officiel</dt><dd><span id="id-officiel"></span> <span class="pm-discret">repris de la maquette, non modifiable ici</span></dd>
                     <dt><label for="id-usuel">Nom usuel</label></dt><dd><input id="id-usuel" class="pm-ctrl pm-nom" type="text" maxlength="60"> <span class="pm-discret">liste des modules</span></dd>
@@ -84,18 +101,19 @@
                     <tbody id="elements"></tbody>
                 </table>
             </section>
-            <section>
-                <h3>Promotions <span class="pm-ref">3.4.5</span></h3>
+            <section role="tabpanel" id="pan-promos" aria-labelledby="ong-promos" tabindex="0" hidden>
+                <p class="pm-onglet-ref"><span class="pm-ref">3.4.5</span></p>
                 <ul class="pm-liste" id="promos"></ul>
                 <div class="pm-ajout pm-edit">
                     <label for="promo-choix" class="pm-sr">Promotion à ajouter</label>
                     <select id="promo-choix" class="pm-ctrl"></select>
                     <button type="button" class="pm-btn pm-ctrl" id="promo-ajout">+ Ajouter</button>
+                    <span class="pm-msg" id="promo-msg" role="status"></span>
                 </div>
                 <p class="pm-discret">La grille ne propose que les semaines travaillées communes à ces promotions.</p>
             </section>
-            <section class="pm-large">
-                <h3>Types de séance <span class="pm-ref">3.4.2 · 3.4.3 · 3.4.6</span></h3>
+            <section role="tabpanel" id="pan-types" aria-labelledby="ong-types" tabindex="0" hidden>
+                <p class="pm-onglet-ref"><span class="pm-ref">3.4.2 · 3.4.3 · 3.4.6</span></p>
                 <table class="pm-types">
                     <thead id="types-tete"></thead>
                     <tbody id="types"></tbody>
@@ -108,10 +126,10 @@
                     <button type="button" class="pm-btn pm-ctrl" id="type-ajout">+ Ajouter un type</button>
                     <span class="pm-msg" id="type-msg" role="status"></span>
                 </div>
-                <p class="pm-discret">Un type de séance est un triplet (type, durée, découpage) : TP 3 h et TP 1,5 h coexistent, et aussi « TP dangereux 3 h » et « TP standard 3 h ». Pour chaque promotion, on choisit un de ses découpages en groupes (définis dans la page de la promotion) ; le nombre de groupes en découle, et la composition dépliée montre les groupes Hyperplanning de l'export.</p>
+                <p class="pm-discret">Un type de séance est un triplet (type, durée, découpage) : TP 3 h et TP 1,5 h coexistent, et aussi « TP dangereux 3 h » et « TP standard 3 h ». Pour chaque promotion, on choisit un de ses découpages en groupes (définis dans la page de la promotion : cliquez sur son nom) ; le nombre de groupes en découle, et la composition dépliée montre les groupes Hyperplanning de l'export.</p>
             </section>
-            <section>
-                <h3>Enseignants <span class="pm-ref">3.4.4</span></h3>
+            <section role="tabpanel" id="pan-ens" aria-labelledby="ong-ens" tabindex="0" hidden>
+                <p class="pm-onglet-ref"><span class="pm-ref">3.4.4</span></p>
                 <p class="pm-discret">Cochez les types de séance que chacun assure : seules ces colonnes apparaissent dans la grille.</p>
                 <ul class="pm-liste" id="enseignants"></ul>
                 <div class="pm-ajout pm-edit">
@@ -154,16 +172,6 @@
     </div>
     </div>
 
-    <p class="pm-legende">
-        <span><span class="pm-ex pm-salle-changee"></span> salle différente de la salle par défaut (bouton « Salles » pour les voir toutes)</span>
-        <span><span class="pm-e" style="position:static">É</span> évaluation</span>
-        <span><span class="pm-ic bloquant">⛔</span> bloque l'export ou non enregistrée</span>
-        <span><span class="pm-ic attention">⚠</span> à vérifier</span>
-        <span>bande hachurée : semaine sans cours</span>
-        <span>🔒 ligne grisée : une promotion du module n'a pas cours, lecture seule</span>
-        <span><span class="pm-ex pm-grp-choisi"></span> groupes choisis à la main (sinon répartis dans l'ordre des colonnes)</span>
-        <span>cadre de couleur et initiales : case où travaille quelqu'un d'autre (nom au survol)</span>
-    </p>
 
 
     <div class="pm-menu-ctx" id="menu-ctx" role="menu" aria-label="Actions" hidden></div>

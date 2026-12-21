@@ -83,6 +83,7 @@ def test_retirer_un_type_puis_annuler(ouvrir):
     page = ouvrir('adurand')
     colonnes = page.locator('thead th.pm-type').count()
     page.click('#entete summary')
+    page.click('#ong-types')
     page.locator('#types tr', has_text='TP dangereux 3 h').locator('button.pm-danger').click()
     assert 'serai' in page.inner_text('#confirm')
     page.click('#confirm button:has-text("Retirer quand même")')
@@ -101,6 +102,7 @@ def test_retirer_un_type_puis_annuler(ouvrir):
 def test_promotion_sans_cours_et_deplacer_vers(ouvrir):
     page = ouvrir('adurand')
     page.click('#entete summary')
+    page.click('#ong-promos')
     page.select_option('#promo-choix', label='S3 A FA')
     page.click('#promo-ajout')
     if page.locator('#confirm').is_visible():
@@ -137,3 +139,57 @@ def test_panneau_maquette(ouvrir):
     page.keyboard.press('Escape')
     assert page.locator('#maq-panneau').is_hidden()
     assert page.evaluate("document.activeElement.closest('#totaux') !== null")
+
+
+def test_onglets_de_l_entete(ouvrir):
+    page = ouvrir('adurand')
+    page.click('#entete summary')
+    assert page.get_attribute('#ong-ens', 'aria-selected') == 'true'  # première visite : Enseignants
+    page.focus('#ong-ens')
+    page.keyboard.press('Home')
+    assert page.evaluate('document.activeElement.id') == 'ong-noms'
+    assert page.locator('#pan-noms').is_visible() and page.locator('#pan-ens').is_hidden()
+    page.keyboard.press('ArrowRight')
+    page.keyboard.press('ArrowRight')
+    assert page.evaluate('document.activeElement.id') == 'ong-types'
+    # un type ajouté : lien vers l'onglet Enseignants pour le cocher
+    page.select_option('#type-choix', 'TD')
+    page.select_option('#duree-choix', '2')
+    page.click('#type-ajout')
+    page.click('[data-vers="ens"]')
+    assert page.get_attribute('#ong-ens', 'aria-selected') == 'true'
+    page.click('#ong-promos')
+    page.reload()
+    page.wait_for_selector('input.pm-saisie')
+    page.click('#entete summary')
+    assert page.get_attribute('#ong-promos', 'aria-selected') == 'true'  # dernier onglet retenu
+
+
+def test_un_decoupage_a_choisir_se_voit_et_mene_a_l_onglet(ouvrir):
+    page = ouvrir('adurand')
+    page.click('#entete summary')
+    page.click('#ong-promos')
+    page.select_option('#promo-choix', label='S3 A FA')
+    page.click('#promo-ajout')
+    if page.locator('#confirm').is_visible():
+        page.click('#confirm button:has-text("Ajouter quand même")')
+    page.wait_for_selector('#promo-msg:has-text("à choisir")')
+    assert 'blocage' in page.get_attribute('#ong-types', 'aria-label')
+    assert 'à choisir' in page.inner_text('#resume')
+    page.click('#entete summary')
+    page.locator('#compteurs button').first.click()
+    page.click('[data-ent="types"]')
+    assert page.get_attribute('#ong-types', 'aria-selected') == 'true'
+    assert page.evaluate("document.activeElement.tagName === 'SELECT' && document.activeElement.value === ''")
+
+
+def test_un_seul_ascenseur_celui_de_la_grille(ouvrir):
+    page = ouvrir('adurand')
+    page.set_viewport_size({'width': 1366, 'height': 768})
+    page.wait_for_timeout(300)
+    assert page.evaluate('document.documentElement.scrollHeight <= window.innerHeight')
+    assert page.evaluate("document.getElementById('boite').scrollHeight > document.getElementById('boite').clientHeight")
+    page.click('#entete summary')
+    page.click('#entete summary')
+    page.wait_for_timeout(300)
+    assert page.evaluate('document.documentElement.scrollHeight <= window.innerHeight')

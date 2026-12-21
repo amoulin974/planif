@@ -383,7 +383,7 @@
             bt.addEventListener('click', () => { fermerConfirm(false); b.action?.(); });
             c.querySelector('.pm-confirm-actions').append(bt);
         });
-        corps.querySelectorAll('button, select, input').forEach((x) => { if (!c.contains(x)) { x.dataset.avant = x.disabled ? '1' : ''; x.disabled = true; } });
+        [...corps.querySelectorAll('button, select, input'), ...$('onglets').querySelectorAll('button')].forEach((x) => { if (!c.contains(x)) { x.dataset.avant = x.disabled ? '1' : ''; x.disabled = true; } });
         c.hidden = false;
         const ra = ancre.getBoundingClientRect(), rc = corps.getBoundingClientRect();
         c.style.top = (ra.bottom - rc.top + corps.scrollTop + 4) + 'px';
@@ -394,7 +394,7 @@
     function fermerConfirm(rendreFocus) {
         if (!ctxConfirm) return;
         const c = $('confirm'); c.hidden = true;
-        $('entete-corps').querySelectorAll('button, select, input').forEach((x) => { if (!c.contains(x) && 'avant' in x.dataset) { x.disabled = x.dataset.avant === '1'; delete x.dataset.avant; } });
+        [...$('entete-corps').querySelectorAll('button, select, input'), ...$('onglets').querySelectorAll('button')].forEach((x) => { if (!c.contains(x) && 'avant' in x.dataset) { x.disabled = x.dataset.avant === '1'; delete x.dataset.avant; } });
         if (rendreFocus) ctxConfirm.ancre.focus();
         ctxConfirm = null;
     }
@@ -462,7 +462,11 @@
         const actuelles = new Set(travaillees().map((c) => c[0]));
         const perdues = p.hors.filter((s) => actuelles.has(s));
         const n = seances(([s]) => perdues.includes(s));
-        const faire = () => { const snap = photo(); autresPromotions.splice(autresPromotions.indexOf(p), 1); promotions.push(p); enregistrerSimple(); tout(); toast(`Promotion ${p.nom} ajoutée.`, snap); };
+        const faire = () => {
+            const snap = photo(); autresPromotions.splice(autresPromotions.indexOf(p), 1); promotions.push(p); enregistrerSimple(); tout(); toast(`Promotion ${p.nom} ajoutée.`, snap);
+            const n = types.filter((t) => t.sansDecoupage).length, m = $('promo-msg');
+            m.className = n ? 'pm-msg bloquant' : 'pm-msg'; m.innerHTML = n ? `⛔ ${pluriel(n, 'découpage à choisir', 'découpages à choisir')} pour ${esc(p.nom)}. <button type="button" class="pm-lien" data-vers="types">→ Choisir dans Types de séance</button>` : '';
+        };
         if (!perdues.length) { faire(); return; }
         confirmer({
             ancre: ev.currentTarget, titre: `Ajouter ${p.nom} au module ?`,
@@ -531,7 +535,7 @@
             const cr = tr.querySelector('[data-k=reunir]');
             if (cr) cr.addEventListener('change', () => { const oui = cr.checked; cr.checked = !oui; changerGroupes(cr, () => { t.reunir = oui; }, () => {}); });
             tr.querySelector('[data-k=salle]').addEventListener('change', (e) => { t.salle = e.target.value; enregistrerSimple(); tout(); });
-            tr.lastElementChild.append(boutonRetirer(`Retirer le ${libType(t)}`, (b) => retrait(b, `le ${libType(t)}`, ([, , ty]) => Number(ty) === t.id,
+            tr.lastElementChild.append(boutonRetirer(`Retirer le ${libType(t)}`, (b) => retrait(b, `le ${libType(t)}${(() => { const l = enseignants.filter((e) => e.t.has(t.id)).map(nomEns); return l.length ? `, décoché pour ${l.join(', ')}` : ''; })()}`, ([, , ty]) => Number(ty) === t.id,
                 () => { Object.keys(v).forEach((c) => { if (Number(c.split('|')[2]) === t.id) delete v[c]; }); enseignants.forEach((e) => e.t.delete(t.id)); types.splice(types.indexOf(t), 1); })));
             tb.append(tr);
         });
@@ -547,8 +551,8 @@
             dec = {[promotions[0].nom]: libre.nom};
         }
         types.push({id: ++nId, type, duree, groupes: 1, dec, reunir: type === 'CM' || type === 'Contrôle', salle: type === 'CM' || type === 'Contrôle' ? 'Amphi' : SALLES.includes(type) ? type : SALLES[0]});
-        msg.className = 'pm-msg info'; msg.textContent = `ⓘ ${type} ${fmt(duree)} h ajouté : cochez-le pour les enseignants qui l'assurent.`;
         enregistrerSimple(); tout();
+        msg.className = 'pm-msg info'; msg.innerHTML = `ⓘ ${esc(type)} ${fmt(duree)} h ajouté. <button type="button" class="pm-lien" data-vers="ens">→ Le cocher pour les enseignants qui l'assurent</button>`;
     });
 
     let nouvelEns = null;
@@ -657,6 +661,49 @@
     $('id-couleur').addEventListener('change', (e) => { identite.couleur = e.target.value; enregistrerSimple(); });
     $('id-hors').addEventListener('change', (e) => { identite.horsPresence = e.target.checked; enregistrerSimple(); });
 
+    // ---------- onglets de l'entête (motif d'onglets ARIA ; dernier onglet retenu par navigateur, « Enseignants » à la première visite) ----------
+    const ONGLETS = ['noms', 'promos', 'types', 'ens'];
+    let onglet = (() => { try { const x = localStorage.getItem('planif-entete-onglet'); return ONGLETS.includes(x) ? x : 'ens'; } catch (e) { return 'ens'; } })();
+    function choisirOnglet(o, focus) {
+        onglet = o;
+        try { localStorage.setItem('planif-entete-onglet', o); } catch (e) { /* stockage indisponible */ }
+        ONGLETS.forEach((x) => {
+            const b = $('ong-' + x), on = x === o;
+            b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1;
+            $('pan-' + x).hidden = !on;
+        });
+        $('entete-corps').scrollTop = 0;
+        if (focus) $('ong-' + o).focus();
+    }
+    // ouvre l'entête sur un onglet ; avec premier : place le focus sur ce qui bloque (découpage « à choisir »)
+    function ouvrirOnglet(o, premier) {
+        $('entete').open = true; choisirOnglet(o);
+        const cible = premier && o === 'types' ? [...$('types').querySelectorAll('select[data-promo]')].find((x) => x.value === '') : null;
+        (cible || $('ong-' + o)).focus();
+        cible?.scrollIntoView({block: 'nearest'});
+    }
+    $('onglets').addEventListener('click', (e) => { const b = e.target.closest('[role=tab]'); if (b) choisirOnglet(b.dataset.onglet); });
+    $('onglets').addEventListener('keydown', (e) => {
+        const i = ONGLETS.indexOf(onglet);
+        const j = {ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ONGLETS.length - 1}[e.key];
+        if (j === undefined) return;
+        e.preventDefault(); choisirOnglet(ONGLETS[(j + ONGLETS.length) % ONGLETS.length], true);
+    });
+    // liens d'un onglet vers un autre (« → Le cocher pour les enseignants »)
+    $('entete-corps').addEventListener('click', (e) => { const b = e.target.closest('[data-vers]'); if (b) ouvrirOnglet(b.dataset.vers); });
+    // pastille sur l'onglet qui contient un blocage : texte en plus de la couleur, nom accessible complet
+    function pastillesOnglets() {
+        const n = types.filter((t) => t.sansDecoupage).length;
+        ONGLETS.forEach((x) => {
+            const b = $('ong-' + x), past = b.querySelector('.pm-onglet-pastille'), k = x === 'types' ? n : 0;
+            past.hidden = !k; past.textContent = k ? `⛔ ${k}` : '';
+            const nom = `${b.querySelector('.pm-onglet-nom').textContent} ${b.querySelector('.pm-onglet-q').textContent.trim()}`;
+            b.setAttribute('aria-label', k ? `${nom}, ${pluriel(k, 'blocage', 'blocages')} : découpage à choisir` : nom);
+        });
+    }
+    choisirOnglet(onglet);
+    if (location.hash === '#entete-types') setTimeout(() => ouvrirOnglet('types', true));
+
     function libelleEntete() {
         $('lien-entete').textContent = $('entete').open ? "Réduire l'entête" : ro() ? "Voir l'entête" : "Modifier l'entête";
     }
@@ -665,8 +712,9 @@
     function resume() {
         const dec = new Map();
         types.forEach((t) => { if (!t.sansDecoupage) { const d = decRef(t) || t.type; dec.set(d, Math.max(dec.get(d) || 0, t.groupes)); } });
-        $('resume').textContent = [promotions.map((p) => p.nom).join(', '), ...[...dec].map(([d, n]) => `${d} ${n}`)].join(' · ');
-        libelleEntete();
+        const aChoisir = types.filter((t) => t.sansDecoupage).length;
+        $('resume').textContent = [promotions.map((p) => p.nom).join(', '), ...[...dec].map(([d, n]) => `${d} ${n}`), ...(aChoisir ? [`⛔ ${pluriel(aChoisir, 'découpage à choisir', 'découpages à choisir')}`] : [])].join(' · ');
+        pastillesOnglets(); libelleEntete();
     }
 
     // ---------- grille ----------
@@ -837,7 +885,7 @@
         alertes = [];
         // séances non entières : bloquent l'export
         Object.keys(v).filter((c) => v[c] % 1 !== 0 && !h.has(c.split('|')[0])).forEach((c) => alertes.push({niv: 'bloquant', txt: `${position(c)} : ${affiche(v[c])} séance, nombre non entier. Bloque l'export vers Hyperplanning.`, cle: c}));
-        types.filter((t) => t.sansDecoupage).forEach((t) => alertes.push({niv: 'bloquant', txt: `${libType(t)} : découpage en groupes à choisir pour ${promotions.filter((p) => !decoupagesDe(p.nom, t.type).some((x) => x.nom === t.dec?.[p.nom])).map((p) => p.nom).join(', ')} (entête). Bloque l'export vers Hyperplanning.`}));
+        types.filter((t) => t.sansDecoupage).forEach((t) => alertes.push({niv: 'bloquant', txt: `${libType(t)} : découpage en groupes à choisir pour ${promotions.filter((p) => !decoupagesDe(p.nom, t.type).some((x) => x.nom === t.dec?.[p.nom])).map((p) => p.nom).join(', ')} (entête). Bloque l'export vers Hyperplanning.`, ent: 'types'}));
         if (nonConfirmees.size) alertes.push({niv: 'bloquant', txt: `${pluriel(nonConfirmees.size, 'saisie non enregistrée', 'saisies non enregistrées')} : renvoi à la reconnexion.`, cle: [...nonConfirmees][0]});
         conflits.forEach((c, cle) => alertes.push({niv: 'bloquant', txt: `${position(cle)}${N}: ${c.par || "quelqu'un"} a enregistré ${affiche(c.n) || 'vide'} avant vous ; votre valeur (${affiche(v[cle]) || 'vide'}) n'est pas enregistrée.`, cle}));
         const nh = seances(([s]) => h.has(s));
@@ -933,12 +981,14 @@
             const l = alertes.filter((x) => x.niv === niv); if (!l.length) return '';
             return `<h2>${titre}</h2><ul>${l.map((x, i) => `<li><span class="pm-ic ${niv}">${ic[niv]}</span><span>${esc(x.txt)}
                 ${x.cle ? ` <button type="button" class="pm-lien" data-aller="${x.cle}">aller à la case</button>` : ''}
+                ${x.ent ? ` <button type="button" class="pm-lien" data-ent="${x.ent}">choisir dans l'entête</button>` : ''}
                 ${x.s ? ` <button type="button" class="pm-lien" data-sem="${x.s}">aller à ${x.s}</button>` : ''}
                 ${x.maq ? ` <button type="button" class="pm-lien" data-maq="1">voir le détail par module</button>` : ''}
                 ${x.semaines ? x.semaines.map((s) => ` <button type="button" class="pm-lien" data-sem="${s}">${s}</button>`).join('') : ''}</span></li>`).join('')}</ul>`;
         };
         const p = $('alertes');
         p.innerHTML = section('bloquant', "Bloque l'export") + section('attention', 'À vérifier') || '<p>✓ Aucune alerte.</p>';
+        p.querySelectorAll('[data-ent]').forEach((x) => x.addEventListener('click', () => { p.hidden = true; dessinerAlertes(); ouvrirOnglet(x.dataset.ent, true); }));
         p.querySelectorAll('[data-aller]').forEach((x) => x.addEventListener('click', () => { p.hidden = true; dessinerAlertes(); allerCle(x.dataset.aller); }));
         p.querySelectorAll('[data-maq]').forEach((x) => x.addEventListener('click', () => basculerMaquette(true)));
         p.querySelectorAll('[data-sem]').forEach((x) => x.addEventListener('click', () => { p.hidden = true; dessinerAlertes(); const tr = grille.querySelector(`tr[data-s="${x.dataset.sem}"]`); if (tr?.dataset.r) aller(Number(tr.dataset.r), 0); else tr?.scrollIntoView({block: 'center'}); }));
@@ -1637,15 +1687,21 @@
 
     // ---------- mise en page : hauteurs des zones collantes ----------
     function mesurer() {
-        // la grille va jusqu'en bas de la fenêtre ; ce qui suit (légende, simulation) vient en dessous, sans la recouvrir
+        // la grille va jusqu'en bas de la fenêtre : rien en dessous, un seul ascenseur, celui de la grille (légende dans l'aide, simulation flottante)
         const haut = $('boite').getBoundingClientRect().top + window.scrollY;
-        pm.style.setProperty('--pm-haut-boite', Math.max(240, window.innerHeight - haut - 8) + 'px');
+        const bas = parseFloat(getComputedStyle(pm).paddingBottom) || 0;
+        pm.style.setProperty('--pm-haut-boite', Math.max(240, Math.floor(window.innerHeight - haut - bas)) + 'px');
         const cel = $('cellule'), largeur = Math.min(grille.offsetWidth, $('boite').clientWidth);
         if (largeur > 0) cel.style.width = largeur + 'px';
         const th = grille.tHead;
         if (th) { grille.style.setProperty('--pm-h1', th.rows[0].getBoundingClientRect().height + 'px'); $('boite').style.setProperty('--pm-haut-thead', th.getBoundingClientRect().height + 'px'); }
     }
     window.addEventListener('resize', mesurer);
+    // ce qui est au-dessus de la grille change de hauteur (entête ouverte, onglet, panneau Maquette, bandeaux, détail) : la grille s'ajuste
+    if ('ResizeObserver' in window) {
+        const obs = new ResizeObserver(() => requestAnimationFrame(mesurer));
+        [...pm.querySelectorAll('.pm-barre, #entete, #maq-panneau, #cellule, .pm-bandeau')].forEach((x) => obs.observe(x));
+    }
 
     // ---------- largeur de la colonne Remarques (glisser la poignée, ou flèches au clavier), mémorisée ----------
     const memo = (cle, valeur) => { try { if (valeur === undefined) return localStorage.getItem(cle); localStorage.setItem(cle, valeur); } catch (e) { return null; } };
