@@ -50,4 +50,21 @@ class MaquetteTest extends AvecDonneesDeDemo
         self::assertArrayNotHasKey('CM', $service->heuresSurElement($m, $ue2));
         self::assertArrayHasKey('CM', $service->heuresSurElement($m, $r301));
     }
+
+    public function testLaListeDesModulesSuitLaMemeRegle(): void
+    {
+        $this->connecter('adurand');
+        $crawler = $this->client->request('GET', '/modules');
+        $lignes = array_column(json_decode($crawler->filter('#donnees')->text(), true)['lignes'], 'heures', 'nom');
+
+        $etat = $this->etat($this->module('Dév web'));
+        $r301 = $etat['elements'][0];
+        $atelier = array_sum((array) $r301['autres'][0]['heures']);
+        $maquette = array_sum((array) $r301['heures']);
+        // « Dév web » et « Atelier web » (R301-FI) affichent le même total ; les alternants (R301-FA) comptent à part
+        self::assertSame($lignes['Dév web'], $lignes['Atelier web']);
+        self::assertGreaterThan($atelier, $lignes['Dév web'][0]);
+        self::assertEquals($maquette, $lignes['Dév web'][1]);
+        self::assertLessThan($lignes['Dév web'][0], $lignes['Dév web alternants'][0]);
+    }
 }

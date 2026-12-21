@@ -3,7 +3,6 @@
 namespace App\Service;
 
 use App\Entity\Annee;
-use App\Entity\CaseSeance;
 use App\Entity\Formation;
 use App\Entity\Module;
 use App\Entity\Personne;
@@ -23,6 +22,7 @@ class ListeModules
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly UrlGeneratorInterface $urls,
+        private readonly HeuresMaquette $heures,
     ) {
     }
 
@@ -41,22 +41,8 @@ class ListeModules
             ->where('m.annee = :annee')->setParameter('annee', $annee)
             ->getQuery()->getResult();
 
-        // séances planifiées par type de séance, en une requête
-        $seances = [];
-        foreach ($this->em->createQueryBuilder()->select('IDENTITY(c.typeSeance) AS t, SUM(c.nombre) AS n')
-            ->from(CaseSeance::class, 'c')->groupBy('c.typeSeance')->getQuery()->getArrayResult() as $r) {
-            $seances[(int) $r['t']] = (float) $r['n'];
-        }
-
         $lignes = [];
         foreach ($modules as $m) {
-            $planifie = 0.0;
-            foreach ($m->getTypesSeance() as $t) {
-                $g = $t->getNombreGroupes();
-                if ($g) {
-                    $planifie += ($seances[$t->getId()] ?? 0) * $t->getDuree() / $g;
-                }
-            }
             $el = $m->getElementPrincipal();
             $parcours = array_values(array_unique(array_map(static fn (Promotion $p) => $p->getParcours() ?? 'commun', $m->getPromotions()->getValues())));
             $lignes[] = [
@@ -73,7 +59,8 @@ class ListeModules
                 'departement' => $m->getFormationPorteuse()->getDepartement()?->getId(),
                 'ens' => array_map(static fn ($e) => $e->getNomCourt(), $m->getEnseignants()->getValues()),
                 'mes' => $m->estEnseignant($moi),
-                'heures' => [round($planifie, 1), $el ? (float) array_sum($el->getHeures()) : 0.0],
+                // par élément et code Apogée, tous les modules de ce code confondus, comme l'écran du module (3.1.1, 3.6.1)
+                'heures' => $this->heures->bilan($m),
                 'lecture' => $this->lectureSeule($m, $moi),
             ];
         }

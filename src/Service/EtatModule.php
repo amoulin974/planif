@@ -37,6 +37,7 @@ class EtatModule
         private readonly EntityManagerInterface $em,
         private readonly ListeModules $liste,
         private readonly UrlGeneratorInterface $url,
+        private readonly HeuresMaquette $heures,
     ) {
     }
 
@@ -244,8 +245,7 @@ class EtatModule
     /** @return list<CaseSeance> */
     public function casesDuModule(Module $m): array
     {
-        return $this->em->getRepository(CaseSeance::class)->createQueryBuilder('c')
-            ->join('c.enseignant', 'e')->where('e.module = :m')->setParameter('m', $m)->getQuery()->getResult();
+        return $this->heures->casesDuModule($m);
     }
 
     /** @return array<string, array<string, mixed>>|object */
@@ -343,19 +343,11 @@ class EtatModule
         $r = [];
         foreach ($m->getElements() as $me) {
             $el = $me->getElement();
-            $autres = [];
-            foreach ($this->em->getRepository(ModuleElement::class)->findBy(['element' => $el]) as $x) {
-                $mod = $x->getModule();
-                // même élément et même code Apogée (règle du 21/12/2026) : les alternants, sous un autre code, ne s'additionnent pas
-                if ($mod === $m || $mod->getAnnee() !== $m->getAnnee() || $x->getCodeApogee() !== $me->getCodeApogee()) {
-                    continue;
-                }
-                $autres[] = [
-                    'nom' => $el->getCode() . ' — ' . $mod->getNomUsuel(),
-                    'url' => $this->url->generate('module', ['id' => $mod->getId()]),
-                    'heures' => (object) $this->heuresSurElement($mod, $el),
-                ];
-            }
+            $autres = array_map(fn (Module $mod) => [
+                'nom' => $el->getCode() . ' — ' . $mod->getNomUsuel(),
+                'url' => $this->url->generate('module', ['id' => $mod->getId()]),
+                'heures' => (object) $this->heures->heuresSurElement($mod, $el),
+            ], $this->heures->autresModules($me));
             $r[] = [
                 'code' => $el->getCode(),
                 'apogee' => $me->getCodeApogee(),
@@ -373,33 +365,10 @@ class EtatModule
         return $r;
     }
 
-    /**
-     * Heures étudiant qu'un module compte sur un élément, par type d'enseignement (3.6.1).
-     *
-     * @return array<string, float>
-     */
+    /** @return array<string, float> */
     public function heuresSurElement(Module $m, ElementMaquette $el): array
     {
-        $f = $el->getFormation();
-        $r = [];
-        $parType = [];
-        foreach ($this->casesDuModule($m) as $c) {
-            $parType[$c->getTypeSeance()->getId()] = ($parType[$c->getTypeSeance()->getId()] ?? 0) + $c->getNombre();
-        }
-        foreach ($m->getTypesSeance() as $t) {
-            $g = $t->getNombreGroupes();
-            if (!$g || empty($parType[$t->getId()])) {
-                continue;
-            }
-            $porte = $t->isReunirPromotions() && $m->getPromotions()->count() > 1
-                ? (!$f || $t->getPorteuseEffective()?->getFormation() === $f)
-                : (!$f || $m->getPromotions()->exists(static fn ($i, Promotion $p) => $p->getFormation() === $f));
-            if ($porte) {
-                $r[$t->getNature()->value] = round(($r[$t->getNature()->value] ?? 0) + $parType[$t->getId()] * $t->getDuree() / $g, 1);
-            }
-        }
-
-        return $r;
+        return $this->heures->heuresSurElement($m, $el);
     }
 
     /** @return list<array{nom: string, initiales: string, cle: ?string}> */
