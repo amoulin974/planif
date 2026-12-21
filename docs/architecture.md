@@ -15,16 +15,17 @@ Correspondance avec le dictionnaire des données de l'analyse :
 | `Personne` | personne connue par son identifiant CAS | `login_cas`, `courriel_personne`, `date_derniere_connexion` |
 | `Promotion`, `SemainePromotion` | promotion d'une année, son parcours et son calendrier (1.2) | `maquette_suivie` (à venir) |
 | `Decoupage`, `Groupe` | découpages en groupes d'une promotion et identifiants Hyperplanning (1.2.3) | `nom_decoupage`, `nature_decoupage`, `libelle_groupe`, `effectif_groupe`, `identifiants_hyperplanning_groupe` |
-| `ElementMaquette` | élément pédagogique, réduit au code, au nom officiel, aux heures et aux codes Apogée | `code_element`, `libelle_element`, `nature_element`, `heures_maquette` |
+| `ElementMaquette` | élément pédagogique, réduit au code, au nom officiel, aux heures, aux codes Apogée et à sa formation (une promotion compte ses heures sur l'élément de sa formation) | `code_element`, `libelle_element`, `nature_element`, `heures_maquette` |
 | `Module`, `ModuleElement` | module, ses trois noms, ses promotions, ses éléments et le code Apogée choisi (3.4.1, 3.4.5) | `nom_usuel_module`, `nom_edt_module`, `code_apogee_element_module`, `formation_porteuse_module`, `couleur_module`, `module_hors_eleves`, `promotions_module` |
-| `TypeSeance`, `TypeSeanceDecoupage` | type de séance (type, durée, découpage), salle par défaut, « Réunir les promotions » (3.4.2, 3.4.3, 3.4.6) | `type_seance_module`, `duree_seance_type`, `salle_defaut_type`, `decoupage_type_module`, `reunir_promotions_type`, `promotion_porteuse_type` (à trancher), `nombre_groupes_type` (calculé) |
+| `TypeSeance`, `TypeSeanceDecoupage` | type de séance (type, durée, découpage), salle par défaut, « Réunir les promotions » (3.4.2, 3.4.3, 3.4.6) | `type_seance_module`, `duree_seance_type`, `salle_defaut_type`, `decoupage_type_module`, `reunir_promotions_type`, `promotion_porteuse_type` (saisie dans le module, 21/12/2026), `nombre_groupes_type` (calculé) |
 | `TypeSalle` | type de salle demandé à Hyperplanning | `code_hyperplanning_type_salle` |
 | `EnseignantModule` | enseignant du module, son rang et ses types assurés ; sans personne : « Sans enseignant » (3.4.4, 3.5.3) | `enseignants_module`, `types_assures_enseignant` |
 | `CaseSeance` | case de la grille : semaine × enseignant × type ; version pour la saisie à plusieurs (3.5.1, T1) | `nombre_seances`, `type_salle_seance`, `evaluation_seance`, `groupes_seance` |
 | `SemaineModule` | remarques et ordre des types d'une semaine (3.5.4 à 3.5.6) | `remarque_planification`, `remarque_pedagogique`, `ordre_types_semaine` |
+| `Presence` | personne présente sur l'écran d'un module et sa case active, mise à jour à chaque rafraîchissement | — |
 | `FiltreListe` | filtres laissés sur une liste, retrouvés à la connexion (3.1.1) | `filtres_liste_par_page` |
 
-Les semaines sont identifiées par la date de leur lundi.
+Les semaines sont identifiées par la date de leur lundi ; dans le navigateur, par leur numéro (« S39 »), un module couvrant au plus une année universitaire. `Module.versionEntete` numérote les versions de l'entête.
 
 ## Connexion
 
@@ -33,3 +34,13 @@ En démonstration (`APP_DEMO=1`), `/connexion` propose les personnes fictives (`
 ## Liste des modules
 
 `ListeModules` calcule côté serveur une ligne par module de l'année (noms, promotions et leur état, parcours, nature, pôle, enseignants, heures étudiant planifiées face à la maquette, raison de la lecture seule). La page les reçoit en JSON et les filtre, trie et regroupe dans le navigateur (`public/js/liste-modules.js`). À chaque changement, les filtres sont envoyés à `POST /modules/filtres` et enregistrés par `FiltresListe` (une ligne `FiltreListe` par personne et par page) ; à la connexion suivante, une valeur qui n'existe plus dans l'année est écartée et signalée. À la première visite, « Mes modules » suit le réglage de la composante.
+
+## Écran d'un module (UC-4)
+
+Repris du wireframe de l'analyse (`templates/wireframe/module.html.twig` du dépôt analysePlanif) : même structure HTML, même feuille de style (`public/css/module.css`), même script (`public/js/module.js`), dont la simulation est remplacée par l'enregistrement réel. Toute évolution du wireframe se reporte ici.
+
+- `EtatModule` construit l'état complet en JSON : identité, promotions et candidates, découpages, types, enseignants (« Sans enseignant » a l'identifiant 0), calendrier commun, cases avec leur numéro de version, remarques, charge des autres modules et plafond par semaine, maquette par élément, personnes présentes. La page le reçoit au chargement ; `POST /modules/{id}/etat` le renvoie toutes les 5 secondes (saisies des autres, présence, case active envoyée).
+- Le navigateur garde le dernier état confirmé (`base`) et envoie ce qui en diffère, peu après la sortie d'une case : l'entête d'abord (`POST …/entete`, avec sa version ; les types et enseignants créés reçoivent leur identifiant, `correspondances`), puis les cases (`POST …/cases`), puis les semaines (`POST …/semaines`).
+- `EnregistrementModule` vérifie tout (NF1) : jeton, droit de modification (`ListeModules::lectureSeule`), case existante, enseignant qui assure le type, semaine où toutes les promotions ont cours (vider reste permis sur une semaine grisée), nombre de 0 à 99,9. Une case dont la version a changé n'est pas écrasée (T1) : le conflit revient avec la valeur enregistrée et son auteur, l'écran propose « Garder la mienne » ou « Prendre la sienne ». Une case vidée est gardée à 0 pour que sa version continue.
+- Coupure de connexion : saisie suspendue, saisies non confirmées listées et renvoyées au rafraîchissement suivant qui aboutit.
+- Maquette (3.6.1, règle du 21/12/2026) : par élément, tous modules de l'élément confondus ; un type aux promotions réunies compte sur l'élément de la promotion qui porte, sinon sur l'élément de chaque promotion. Les heures des autres modules viennent du serveur ; celles du module sont recalculées dans le navigateur à chaque saisie.

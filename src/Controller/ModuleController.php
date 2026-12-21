@@ -6,7 +6,8 @@ use App\Entity\Annee;
 use App\Entity\Module;
 use App\Entity\Personne;
 use App\Service\FiltresListe;
-use App\Service\GrilleModule;
+use App\Service\EnregistrementModule;
+use App\Service\EtatModule;
 use App\Service\ListeModules;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -16,10 +17,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Liste des modules (UC-34 ; 3.1.1, 3.1.3) et écran d'un module (UC-4, à venir). */
+/** Liste des modules (UC-34 ; 3.1.1, 3.1.3) et écran d'un module (UC-4 ; 3.4, 3.5, 3.6). */
 class ModuleController extends AbstractController
 {
     private const PAGE = 'modules';
+
+    public function __construct(private readonly ListeModules $liste)
+    {
+    }
 
     #[Route('/', name: 'accueil', methods: ['GET'])]
     public function accueil(): Response
@@ -65,18 +70,101 @@ class ModuleController extends AbstractController
         return new JsonResponse(['ok' => true]);
     }
 
-    /** Écran d'un module (UC-4) : entête et grille, en lecture pour l'instant ; la saisie arrive à l'étape suivante. */
+    /** Écran d'un module (UC-4) : entête, grille et détail ; les données arrivent en JSON et s'enregistrent case par case. */
     #[Route('/modules/{id}', name: 'module', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function voir(#[MapEntity] Module $module, ListeModules $liste, GrilleModule $grille): Response
+    public function voir(#[MapEntity] Module $module, EtatModule $etat): Response
     {
         /** @var Personne $moi */
         $moi = $this->getUser();
+        $etat->marquerPresence($module, $moi, null);
 
         return $this->render('module/voir.html.twig', [
             'module' => $module,
-            'lecture' => $liste->lectureSeule($module, $moi),
-            'g' => $grille->construire($module),
+            'etat' => $etat->etat($module, $moi),
         ]);
+    }
+
+    /** Rafraîchissement (toutes les quelques secondes) : saisies des autres, présence, et la case où je suis */
+    #[Route('/modules/{id}/etat', name: 'module_etat', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function etat(#[MapEntity] Module $module, Request $request, EtatModule $etat): JsonResponse
+    {
+        if ($r = $this->refus($request, false, $module)) {
+            return $r;
+        }
+        /** @var Personne $moi */
+        $moi = $this->getUser();
+        $d = json_decode($request->getContent(), true);
+        $etat->marquerPresence($module, $moi, \is_array($d) && \is_string($d['actif'] ?? null) ? $d['actif'] : null);
+
+        return new JsonResponse($etat->etat($module, $moi));
+    }
+
+    #[Route('/modules/{id}/cases', name: 'module_cases', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function cases(#[MapEntity] Module $module, Request $request, EnregistrementModule $enr): JsonResponse
+    {
+        if ($r = $this->refus($request, true, $module)) {
+            return $r;
+        }
+        $d = json_decode($request->getContent(), true);
+        /** @var Personne $moi */
+        $moi = $this->getUser();
+
+        return new JsonResponse($enr->enregistrerCases($module, $moi, \is_array($d['cases'] ?? null) ? $d['cases'] : []));
+    }
+
+    #[Route('/modules/{id}/semaines', name: 'module_semaines', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function semaines(#[MapEntity] Module $module, Request $request, EnregistrementModule $enr): JsonResponse
+    {
+        if ($r = $this->refus($request, true, $module)) {
+            return $r;
+        }
+        $d = json_decode($request->getContent(), true);
+        $enr->enregistrerSemaines($module, \is_array($d['semaines'] ?? null) ? $d['semaines'] : []);
+
+        return new JsonResponse(['ok' => true]);
+    }
+
+    #[Route('/modules/{id}/entete', name: 'module_entete', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function entete(#[MapEntity] Module $module, Request $request, EnregistrementModule $enr, EtatModule $etat, EntityManagerInterface $em): JsonResponse
+    {
+        if ($r = $this->refus($request, true, $module)) {
+            return $r;
+        }
+        /** @var Personne $moi */
+        $moi = $this->getUser();
+        $d = json_decode($request->getContent(), true);
+        if (!\is_array($d)) {
+            return new JsonResponse(['erreur' => 'Données illisibles.'], 400);
+        }
+        if ((int) ($d['version'] ?? 0) !== $module->getVersionEntete()) {
+            return new JsonResponse(['erreur' => "Quelqu'un d'autre vient de modifier l'entête : elle a été rechargée, refaites votre modification.", 'etat' => $etat->etat($module, $moi)], 409);
+        }
+        try {
+            $corres = $em->wrapInTransaction(static fn () => $enr->enregistrerEntete($module, $moi, $d));
+        } catch (\DomainException $e) {
+            // rien n'est enregistré ; le navigateur recharge l'état au rafraîchissement suivant
+            return new JsonResponse(['erreur' => $e->getMessage()], 422);
+        }
+
+        return new JsonResponse(['correspondances' => $corres, 'etat' => $etat->etat($module, $moi)]);
+    }
+
+    /** Droits vérifiés à chaque requête (NF1) : jeton, puis modification permise (UC-4, lecture seule) */
+    private function refus(Request $request, bool $modifier, Module $module): ?JsonResponse
+    {
+        if (!$this->isCsrfTokenValid('module', (string) $request->headers->get('X-Jeton'))) {
+            return new JsonResponse(['erreur' => 'Session expirée : rechargez la page.'], 403);
+        }
+        if ($modifier) {
+            /** @var Personne $moi */
+            $moi = $this->getUser();
+            $lecture = $this->liste->lectureSeule($module, $moi);
+            if ($lecture) {
+                return new JsonResponse(['erreur' => 'Lecture seule : ' . $lecture . '.'], 403);
+            }
+        }
+
+        return null;
     }
 
     private function annee(EntityManagerInterface $em): Annee

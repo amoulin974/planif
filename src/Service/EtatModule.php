@@ -1,0 +1,444 @@
+<?php
+
+namespace App\Service;
+
+use App\Entity\Annee;
+use App\Entity\CaseSeance;
+use App\Entity\Decoupage;
+use App\Entity\ElementMaquette;
+use App\Entity\EnseignantModule;
+use App\Entity\Groupe;
+use App\Entity\Module;
+use App\Entity\ModuleElement;
+use App\Entity\Personne;
+use App\Entity\Pole;
+use App\Entity\Presence;
+use App\Entity\Promotion;
+use App\Entity\SemaineModule;
+use App\Entity\SemainePromotion;
+use App\Entity\TypeSalle;
+use App\Entity\TypeSeance;
+use App\Enum\EtatPromotion;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+
+/**
+ * État complet de l'écran d'un module (UC-4), envoyé au navigateur en JSON : entête, calendrier, cases et leurs versions,
+ * remarques, charge des promotions, maquette par élément (3.6.1) et personnes présentes.
+ * Les semaines sont désignées par leur numéro (« S39 ») : un module couvre au plus une année universitaire.
+ * La colonne « Sans enseignant » a l'identifiant 0 côté navigateur.
+ */
+class EtatModule
+{
+    /** Au-delà, une personne n'est plus considérée comme présente sur le module */
+    public const PRESENCE_SECONDES = 20;
+
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly ListeModules $liste,
+        private readonly UrlGeneratorInterface $url,
+    ) {
+    }
+
+    /** @return array<string, mixed> */
+    public function etat(Module $m, Personne $moi): array
+    {
+        $promos = $m->getPromotions()->toArray();
+        [$calendrier, $lundis, $etats] = $this->calendrier($promos);
+        $autresPromos = array_values(array_filter(
+            $this->em->getRepository(Promotion::class)->findBy(['annee' => $m->getAnnee()], ['nomCourt' => 'ASC']),
+            static fn (Promotion $p) => !\in_array($p, $promos, true),
+        ));
+        $lecture = $this->liste->lectureSeule($m, $moi);
+        $parDefaut = $this->em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]);
+
+        return [
+            'id' => $m->getId(),
+            'versionEntete' => $m->getVersionEntete(),
+            'lecture' => $lecture ?: null,
+            'lectureAide' => $lecture ? $this->aQuiSAdresser($lecture, $m) : null,
+            'autreAnnee' => $parDefaut && $parDefaut !== $m->getAnnee() ? $m->getAnnee()->getCode() : null,
+            'identite' => [
+                'code' => $m->getCode(),
+                'nomOfficiel' => $m->getNomOfficiel(),
+                'nomUsuel' => $m->getNomUsuel(),
+                'nomEdt' => $m->getNomEmploiDuTemps(),
+                'porteuse' => $m->getFormationPorteuse()->getNom(),
+                'pole' => $m->getPole()?->getId(),
+                'couleur' => $m->getCouleur() ?? '#4f81bd',
+                'horsPresence' => $m->isHorsPresence(),
+                'elements' => array_map(fn (ModuleElement $me) => [
+                    'id' => $me->getId(),
+                    'maquette' => $me->getElement()->getMaquette(),
+                    'code' => $me->getElement()->getCode(),
+                    'libelle' => $me->getElement()->getLibelle(),
+                    'codeApogee' => $me->getCodeApogee(),
+                    'codes' => $me->getElement()->getCodesApogee(),
+                    'porteuse' => $me->getElement()->getFormation() === $m->getFormationPorteuse(),
+                ], $m->getElements()->toArray()),
+            ],
+            'poles' => array_map(static fn (Pole $p) => ['id' => $p->getId(), 'nom' => $p->getNom()],
+                $this->em->getRepository(Pole::class)->findBy(['formation' => $m->getFormationPorteuse()], ['nom' => 'ASC'])),
+            'salles' => array_map(static fn (TypeSalle $s) => $s->getNom(), $this->em->getRepository(TypeSalle::class)->findBy([], ['rang' => 'ASC'])),
+            'calendrier' => $calendrier,
+            'promotions' => array_map(fn (Promotion $p) => $this->promotion($p, $lundis, $etats, true), $promos),
+            'autresPromotions' => array_map(fn (Promotion $p) => $this->promotion($p, $lundis, $etats, false), $autresPromos),
+            'decoupages' => $this->decoupages([...$promos, ...$autresPromos]),
+            'types' => array_map(fn (TypeSeance $t) => [
+                'id' => $t->getId(),
+                'type' => $t->getNature()->value,
+                'duree' => $t->getDuree(),
+                'salle' => $t->getSalleParDefaut()->getNom(),
+                'dec' => (object) array_filter(array_combine(
+                    array_map(static fn (Promotion $p) => $p->getNomCourt(), $promos),
+                    array_map(static fn (Promotion $p) => $t->decoupagePour($p)?->getNom(), $promos),
+                ) ?: []),
+                'reunir' => $t->isReunirPromotions(),
+                'porteuse' => $t->getPorteuseEffective()?->getNomCourt(),
+            ], $m->getTypesSeance()->toArray()),
+            'enseignants' => array_map(static fn (EnseignantModule $e) => [
+                'id' => $e->estSansEnseignant() ? 0 : $e->getId(),
+                'personne' => $e->getPersonne()?->getId(),
+                'nom' => $e->estSansEnseignant() ? 'Sans enseignant' : $e->getPersonne()->getNomCourt(),
+                'complet' => $e->estSansEnseignant() ? 'Sans enseignant (autonomie)' : $e->getPersonne()->getNomComplet(),
+                't' => array_map(static fn (TypeSeance $t) => $t->getId(), $e->getTypesAssures()->toArray()),
+            ], $m->getEnseignants()->toArray()),
+            'autresEnseignants' => $this->autresEnseignants($m),
+            'cases' => $this->cases($m),
+            'remarques' => $this->remarques($m),
+            'charge' => $this->charge($m, $lundis),
+            'plafond' => $this->plafonds($promos, $lundis),
+            'elements' => $this->elements($m),
+            'presence' => $this->presence($m, $moi),
+        ];
+    }
+
+    /**
+     * Calendrier commun des promotions : une ligne par semaine où l'une d'elles a un calendrier.
+     *
+     * @param list<Promotion> $promos
+     *
+     * @return array{0: list<array{0: string, 1: string, 2: ?string, 3: ?string}>, 1: array<string, \DateTimeImmutable>, 2: array<string, array<int, bool>>}
+     */
+    private function calendrier(array $promos): array
+    {
+        $parLundi = [];
+        foreach ($promos as $p) {
+            foreach ($p->getSemaines() as $s) {
+                /** @var SemainePromotion $s */
+                $parLundi[$s->getLundi()->format('Y-m-d')][] = $s;
+            }
+        }
+        ksort($parLundi);
+        $cal = [];
+        $lundis = [];
+        $etats = [];
+        foreach ($parLundi as $sp) {
+            $num = $sp[0]->getNumero();
+            $lundis[$num] = $sp[0]->getLundi();
+            foreach ($sp as $s) {
+                $etats[$num][$s->getPromotion()->getId()] = $s->aCours();
+            }
+            $toutesSans = !array_filter($sp, static fn (SemainePromotion $s) => $s->aCours()) && \count($sp) === \count($promos);
+            $note = null;
+            foreach ($sp as $s) {
+                $note ??= $s->getNote();
+            }
+            $cal[] = [$num, $sp[0]->getLundi()->format('d/m'), $toutesSans ? null : $note, $toutesSans ? ($note ?? 'Sans cours') : null];
+        }
+
+        return [$cal, $lundis, $etats];
+    }
+
+    /**
+     * @param array<string, \DateTimeImmutable> $lundis
+     * @param array<string, array<int, bool>>   $etats
+     *
+     * @return array<string, mixed>
+     */
+    private function promotion(Promotion $p, array $lundis, array $etats, bool $dansLeModule): array
+    {
+        $hors = [];
+        foreach ($p->getSemaines() as $s) {
+            $num = $s->getNumero();
+            // promotion du module : semaine sans cours alors qu'une autre promotion du module a cours (sinon, ligne hachurée) ;
+            // promotion candidate : ses semaines sans cours parmi celles du module
+            if (isset($lundis[$num]) && !$s->aCours() && (!$dansLeModule || \in_array(true, $etats[$num] ?? [], true))) {
+                $hors[] = $num;
+            }
+        }
+
+        return [
+            'id' => $p->getId(),
+            'nom' => $p->getNomCourt(),
+            'etat' => $p->getEtat()->value,
+            'hors' => $hors,
+            'prefixe' => $p->getCodeHyperplanning(),
+            'formation' => $p->getFormation()->getNom(),
+        ];
+    }
+
+    /**
+     * Découpages en groupes de chaque promotion (1.2.3) avec les identifiants Hyperplanning de chaque groupe.
+     *
+     * @param list<Promotion> $promos
+     *
+     * @return array<string, list<array{id: ?int, nom: string, nature: string, n: int, ids: list<string>}>>
+     */
+    private function decoupages(array $promos): array
+    {
+        $r = [];
+        foreach ($promos as $p) {
+            $r[$p->getNomCourt()] = array_map(static fn (Decoupage $d) => [
+                'id' => $d->getId(),
+                'nom' => $d->getNom(),
+                'nature' => $d->getNature()->value,
+                'n' => $d->getGroupes()->count(),
+                'ids' => array_map(static fn (Groupe $g) => implode(' + ', $g->getIdentifiantsHyperplanning()) ?: $g->getLibelle(), $d->getGroupes()->toArray()),
+            ], $p->getDecoupages()->toArray());
+        }
+
+        return $r ?: (object) [];
+    }
+
+    /** @return list<array{id: int, nom: string, complet: string}> */
+    private function autresEnseignants(Module $m): array
+    {
+        $dans = array_filter(array_map(static fn (EnseignantModule $e) => $e->getPersonne()?->getId(), $m->getEnseignants()->toArray()));
+
+        return array_values(array_map(static fn (Personne $p) => ['id' => $p->getId(), 'nom' => $p->getNomCourt(), 'complet' => $p->getNomComplet()],
+            array_filter($this->em->getRepository(Personne::class)->findBy([], ['nom' => 'ASC', 'prenom' => 'ASC']), static fn (Personne $p) => !\in_array($p->getId(), $dans, true))));
+    }
+
+    public static function cleCase(CaseSeance $c): string
+    {
+        $e = $c->getEnseignant();
+
+        return 'S' . (int) $c->getLundi()->format('W') . '|' . ($e->estSansEnseignant() ? 0 : $e->getId()) . '|' . $c->getTypeSeance()->getId();
+    }
+
+    /** @return array<string, array<string, mixed>>|object */
+    private function cases(Module $m): array|object
+    {
+        $r = [];
+        foreach ($this->casesDuModule($m) as $c) {
+            $r[self::cleCase($c)] = self::caseJson($c);
+        }
+
+        return $r ?: (object) [];
+    }
+
+    /** @return array<string, mixed> */
+    public static function caseJson(CaseSeance $c): array
+    {
+        return [
+            'n' => $c->getNombre(),
+            'salle' => $c->getSalle()?->getNom(),
+            'eval' => $c->isEvaluation(),
+            'grp' => $c->getGroupes(),
+            'v' => $c->getVersion(),
+            'par' => $c->getModifieePar()?->getNomCourt(),
+        ];
+    }
+
+    /** @return list<CaseSeance> */
+    public function casesDuModule(Module $m): array
+    {
+        return $this->em->getRepository(CaseSeance::class)->createQueryBuilder('c')
+            ->join('c.enseignant', 'e')->where('e.module = :m')->setParameter('m', $m)->getQuery()->getResult();
+    }
+
+    /** @return array<string, array<string, mixed>>|object */
+    private function remarques(Module $m): array|object
+    {
+        $r = [];
+        foreach ($this->em->getRepository(SemaineModule::class)->findBy(['module' => $m]) as $sm) {
+            $r['S' . (int) $sm->getLundi()->format('W')] = [
+                'plan' => $sm->getRemarquePlanification() ?? '',
+                'peda' => $sm->getRemarquePedagogique() ?? '',
+                'cmtd' => $sm->isCmAvantTd(),
+                'tdtp' => $sm->isTdAvantTp(),
+            ];
+        }
+
+        return $r ?: (object) [];
+    }
+
+    /**
+     * Charge des autres modules pour les promotions de ce module, en heures étudiant par semaine :
+     * la plus forte de ses promotions (4.1 ; modules hors présence des élèves exclus).
+     *
+     * @param array<string, \DateTimeImmutable> $lundis
+     *
+     * @return array<string, float>|object
+     */
+    private function charge(Module $m, array $lundis): array|object
+    {
+        $parPromo = [];
+        $promos = $m->getPromotions()->toArray();
+        if (!$promos) {
+            return (object) [];
+        }
+        $autres = $this->em->createQueryBuilder()->select('x')->from(Module::class, 'x')->join('x.promotions', 'p')
+            ->where('p IN (:p)')->andWhere('x != :m')->andWhere('x.horsPresence = false')
+            ->setParameter('p', $promos)->setParameter('m', $m)->distinct()->getQuery()->getResult();
+        foreach ($autres as $x) {
+            /** @var Module $x */
+            foreach ($this->casesDuModule($x) as $c) {
+                $t = $c->getTypeSeance();
+                $g = $t->getNombreGroupes();
+                if (!$g || !$c->getNombre()) {
+                    continue;
+                }
+                $num = 'S' . (int) $c->getLundi()->format('W');
+                foreach ($x->getPromotions() as $p) {
+                    if (\in_array($p, $promos, true)) {
+                        $parPromo[$num][$p->getId()] = ($parPromo[$num][$p->getId()] ?? 0) + $c->getNombre() * $t->getDuree() / $g;
+                    }
+                }
+            }
+        }
+        $r = [];
+        foreach ($parPromo as $num => $h) {
+            if (isset($lundis[$num])) {
+                $r[$num] = round(max($h), 1);
+            }
+        }
+
+        return $r ?: (object) [];
+    }
+
+    /**
+     * Plafond hebdomadaire de la promotion (volume maximal, ou plafond propre à la semaine) : le plus bas des promotions.
+     *
+     * @param list<Promotion>                   $promos
+     * @param array<string, \DateTimeImmutable> $lundis
+     *
+     * @return array<string, float>|object
+     */
+    private function plafonds(array $promos, array $lundis): array|object
+    {
+        $r = [];
+        foreach ($promos as $p) {
+            foreach ($p->getSemaines() as $s) {
+                $num = $s->getNumero();
+                if (isset($lundis[$num]) && $s->aCours()) {
+                    $r[$num] = min($r[$num] ?? \PHP_FLOAT_MAX, $s->getPlafond());
+                }
+            }
+        }
+
+        return $r ?: (object) [];
+    }
+
+    /**
+     * Maquette : pour chaque élément du module, les heures étudiant des autres modules de l'élément (même année).
+     * Les heures de ce module sont recalculées dans le navigateur à chaque saisie, avec la même règle (21/12/2026) :
+     * un type aux promotions réunies compte sur l'élément de la promotion qui porte, sinon sur l'élément de chaque promotion.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function elements(Module $m): array
+    {
+        $r = [];
+        foreach ($m->getElements() as $me) {
+            $el = $me->getElement();
+            $autres = [];
+            foreach ($this->em->getRepository(ModuleElement::class)->findBy(['element' => $el]) as $x) {
+                $mod = $x->getModule();
+                if ($mod === $m || $mod->getAnnee() !== $m->getAnnee()) {
+                    continue;
+                }
+                $autres[] = [
+                    'nom' => $el->getCode() . ' — ' . $mod->getNomUsuel(),
+                    'url' => $this->url->generate('module', ['id' => $mod->getId()]),
+                    'heures' => (object) $this->heuresSurElement($mod, $el),
+                ];
+            }
+            $r[] = [
+                'code' => $el->getCode(),
+                'libelle' => $el->getLibelle(),
+                'maquette' => $el->getMaquette(),
+                'formation' => $el->getFormation()?->getNom(),
+                'court' => explode(' ', $el->getMaquette())[0],
+                'porteuse' => $el->getFormation() === $m->getFormationPorteuse(),
+                'heures' => (object) $el->getHeures(),
+                'autres' => $autres,
+            ];
+        }
+        usort($r, static fn ($a, $b) => $b['porteuse'] <=> $a['porteuse']);
+
+        return $r;
+    }
+
+    /**
+     * Heures étudiant qu'un module compte sur un élément, par type d'enseignement (3.6.1).
+     *
+     * @return array<string, float>
+     */
+    public function heuresSurElement(Module $m, ElementMaquette $el): array
+    {
+        $f = $el->getFormation();
+        $r = [];
+        $parType = [];
+        foreach ($this->casesDuModule($m) as $c) {
+            $parType[$c->getTypeSeance()->getId()] = ($parType[$c->getTypeSeance()->getId()] ?? 0) + $c->getNombre();
+        }
+        foreach ($m->getTypesSeance() as $t) {
+            $g = $t->getNombreGroupes();
+            if (!$g || empty($parType[$t->getId()])) {
+                continue;
+            }
+            $porte = $t->isReunirPromotions() && $m->getPromotions()->count() > 1
+                ? (!$f || $t->getPorteuseEffective()?->getFormation() === $f)
+                : (!$f || $m->getPromotions()->exists(static fn ($i, Promotion $p) => $p->getFormation() === $f));
+            if ($porte) {
+                $r[$t->getNature()->value] = round(($r[$t->getNature()->value] ?? 0) + $parType[$t->getId()] * $t->getDuree() / $g, 1);
+            }
+        }
+
+        return $r;
+    }
+
+    /** @return list<array{nom: string, initiales: string, cle: ?string}> */
+    private function presence(Module $m, Personne $moi): array
+    {
+        $depuis = new \DateTimeImmutable('-' . self::PRESENCE_SECONDES . ' seconds');
+        $r = [];
+        foreach ($this->em->getRepository(Presence::class)->findBy(['module' => $m]) as $p) {
+            if ($p->getPersonne() === $moi || $p->getVuLe() < $depuis) {
+                continue;
+            }
+            $per = $p->getPersonne();
+            $r[] = ['nom' => $per->getNomComplet(), 'initiales' => mb_strtoupper(mb_substr($per->getPrenom(), 0, 1) . mb_substr($per->getNom(), 0, 1)), 'cle' => $p->getCle()];
+        }
+
+        return $r;
+    }
+
+    public function marquerPresence(Module $m, Personne $moi, ?string $cle): void
+    {
+        $p = $this->em->getRepository(Presence::class)->findOneBy(['module' => $m, 'personne' => $moi]);
+        if (!$p) {
+            $this->em->persist($p = new Presence($m, $moi));
+        }
+        $p->voir($cle);
+        $this->em->flush();
+    }
+
+    /** Bandeau de lecture seule : la raison, puis à qui s'adresser (F43) */
+    private function aQuiSAdresser(string $raison, Module $m): string
+    {
+        return match (true) {
+            str_contains($raison, 'verrouillée') => 'Seule la personne qui a verrouillé la planification peut la déverrouiller.',
+            str_contains($raison, 'fermée') => 'Les personnes qui ont la modification sur le module ou au-dessus gardent la main.',
+            default => 'Pour demander la modification : la ou le responsable du pôle ' . ($m->getPole()?->getNom() ?? 'du module') . '.',
+        };
+    }
+
+    /** Une promotion verrouillée ou fermée : pour l'affichage de l'état dans l'entête */
+    public static function estOuverte(Promotion $p): bool
+    {
+        return EtatPromotion::Ouverte === $p->getEtat();
+    }
+}

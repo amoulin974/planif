@@ -5,3 +5,4 @@ framework:
             - authenticate
             - logout
             - filtres
+            - module

@@ -192,7 +192,8 @@ class DonneesDemoCommand extends Command
             ['BUT Informatique 2022', 'R5.A.13', 'Économie durable et numérique', NatureElement::Ressource, ['CM' => 6, 'TD' => 12], ['R5A13']],
             ['LP Développement web 2024', 'UE2', 'Programmation web', NatureElement::Ressource, ['TD' => 20, 'TP' => 22], ['LPDW-UE2', 'LPDW-UE2-ALT']],
         ] as [$maq, $code, $lib, $nat, $h, $codes]) {
-            $em->persist($elements[$code] = (new ElementMaquette($maq, $code, $lib, $nat))->setHeures($h)->setCodesApogee($codes));
+            $em->persist($elements[$code] = (new ElementMaquette($maq, $code, $lib, $nat))->setHeures($h)->setCodesApogee($codes)
+                ->setFormation(str_starts_with($maq, 'LP') ? $lp : $but));
         }
 
         // ---------- modules ----------
@@ -235,13 +236,16 @@ class DonneesDemoCommand extends Command
             'tp3s' => [NatureSeance::TP, 3, 'TP standard', 'TP'],
             'tp15' => [NatureSeance::TP, 1.5, 'TP standard', 'TP'],
         ], [['adurand', ['cm', 'td']], ['bmartin', ['td', 'tp3d']], ['cpetit', ['tp3d', 'tp3s', 'tp15']], [null, ['tp15']]], null, ['UE2']);
+        $r301fa = $module('R3.01', 'Dév web alternants', 'R3.01 Dev Web FA', 'Développement', ['S3 A FA'], [
+            'td' => [NatureSeance::TD, 1.5, 'TD', 'TD'], 'tp' => [NatureSeance::TP, 3, 'TP standard', 'TP'],
+        ], [['emoreau', ['td', 'tp']]]);
         $module('R3.04', 'Qualité de dév.', 'R3.04 Qualite', 'Développement', ['S3 A FI'], [
             'cm' => [NatureSeance::CM, 1.5, 'CM', 'Amphi'], 'tp' => [NatureSeance::TP, 3, 'TP dangereux', 'TP'],
         ], [['bmartin', ['cm', 'tp']], ['emoreau', ['tp']]]);
         $module('R3.07', 'SQL', 'R3.07 SQL', 'Données', ['S3 A FI', 'S3 A FA'], [
             'td' => [NatureSeance::TD, 1.5, 'TD', 'TD'], 'tp' => [NatureSeance::TP, 1.5, 'TP standard', 'TP'],
         ], [['fgarnier', ['td', 'tp']]]);
-        $module('R3.10', 'Management des SI', 'R3.10 Management SI', 'Humanités et gestion', ['S3 A FI', 'S3 D FI'], [
+        $r310 = $module('R3.10', 'Management des SI', 'R3.10 Management SI', 'Humanités et gestion', ['S3 A FI', 'S3 D FI'], [
             'cm' => [NatureSeance::CM, 1.5, 'CM', 'Amphi'], 'td' => [NatureSeance::TD, 1.5, 'TD', 'TD'],
         ], [['hfournier', ['cm', 'td']], ['groux', ['td']]]);
         $module('R3.12', 'Cybersécurité (option)', 'R3.12 Cyber', 'Réseaux et systèmes', ['S3 A FI'], [
@@ -274,6 +278,15 @@ class DonneesDemoCommand extends Command
         foreach (range(1, 11) as $i) { $case($durand, $td, $i, 2); $case($martin, $td, $i, 1); }
         foreach (range(2, 9) as $i) { $case($martin, $tp3d, $i, 3); $case($petit, $tp3d, $i, 3); }
         foreach (range(10, 11) as $i) { $case($petit, $tp15, $i, 3); }
+        // autres modules : la charge de la promotion et la maquette de R3.01 en tiennent compte
+        [$fa] = $r301fa->getEnseignants()->toArray();
+        [$faTd, $faTp] = $r301fa->getTypesSeance()->toArray();
+        foreach ([0, 1, 2, 3, 6, 7] as $i) { $case($fa, $faTd, $i, 1); }
+        foreach ([2, 3] as $i) { $case($fa, $faTp, $i, 1); }
+        [$hf, $gr] = $r310->getEnseignants()->toArray();
+        [$c310, $t310] = $r310->getTypesSeance()->toArray();
+        foreach (range(0, 3) as $i) { $case($hf, $c310, $i, 1); }
+        foreach (range(1, 9) as $i) { $case($hf, $t310, $i, 2); $case($gr, $t310, $i, 1); }
         $em->persist((new SemaineModule($r301, $sem[0]->getLundi()))->setRemarquePlanification('Rentrée : CM en premier'));
         $em->persist((new SemaineModule($r301, $sem[2]->getLundi()))->setRemarquePedagogique('Début du projet')->setCmAvantTd(true));
 

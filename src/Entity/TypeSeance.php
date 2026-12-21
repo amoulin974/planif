@@ -21,7 +21,8 @@ class TypeSeance
     #[ORM\Column]
     private bool $reunirPromotions;
 
-    /** promotion_porteuse_type : promotion qui porte la séance quand les promotions sont réunies (à trancher : module ou maquette) */
+    /** promotion_porteuse_type : promotion qui porte la séance quand les promotions sont réunies, saisie dans le module (21/12/2026) ;
+     *  les heures du type comptent alors sur l'élément de sa maquette (3.6.1). Vide : la première promotion. */
     #[ORM\ManyToOne]
     private ?Promotion $promotionPorteuse = null;
 
@@ -74,6 +75,28 @@ class TypeSeance
         $this->decoupages->add(new TypeSeanceDecoupage($this, $p, $d));
 
         return $this;
+    }
+
+    public function retirerDecoupagePour(Promotion $p): static
+    {
+        foreach ($this->decoupages as $x) {
+            if ($x->getPromotion() === $p) {
+                $this->decoupages->removeElement($x);
+            }
+        }
+
+        return $this;
+    }
+
+    public function setNature(NatureSeance $n): static { $this->nature = $n; return $this; }
+    public function setRang(int $r): static { $this->rang = $r; return $this; }
+
+    /** Promotion qui porte le type quand les promotions sont réunies : celle choisie, sinon la première */
+    public function getPorteuseEffective(): ?Promotion
+    {
+        $p = $this->promotionPorteuse;
+
+        return $p && $this->module->getPromotions()->contains($p) ? $p : ($this->module->getPromotions()->first() ?: null);
     }
 
     public function decoupagePour(Promotion $p): ?Decoupage

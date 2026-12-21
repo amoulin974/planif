@@ -19,6 +19,10 @@ class ElementMaquette
     #[ORM\Column(type: 'json')]
     private array $heures = [];
 
+    /** Formation dont la maquette contient l'élément : une promotion compte ses heures sur l'élément de sa formation (3.6.1) */
+    #[ORM\ManyToOne]
+    private ?Formation $formation = null;
+
     /** @var list<string> codes Apogée entre lesquels choisir (code_apogee_element_module) */
     #[ORM\Column(type: 'json')]
     private array $codesApogee = [];
@@ -38,6 +42,8 @@ class ElementMaquette
     }
 
     public function getId(): ?int { return $this->id; }
+    public function getFormation(): ?Formation { return $this->formation; }
+    public function setFormation(?Formation $f): static { $this->formation = $f; return $this; }
     public function getMaquette(): string { return $this->maquette; }
     public function getCode(): string { return $this->code; }
     public function getLibelle(): string { return $this->libelle; }

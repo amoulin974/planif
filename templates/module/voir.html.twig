@@ -1,121 +1,188 @@
 {% extends 'base.html.twig' %}
 
-{% macro nombre(x) %}{{ x == x|round ? x|number_format(0, ',', '') : x|number_format(1, ',', '') }}{% endmacro %}
-{% from _self import nombre %}
-
 {% block title %}{{ module.code }} — {{ module.nomUsuel }} — La planif{% endblock %}
 
 {% block stylesheets %}<link rel="stylesheet" href="{{ asset('css/module.css') }}">{% endblock %}
 
+{# Écran d'un module (UC-4), repris du wireframe de l'analyse (/wireframes/module) : même structure, mêmes comportements.
+   Les données arrivent en JSON (EtatModule) ; chaque case s'enregistre seule, avec son numéro de version (T1). #}
 {% block body %}
-<main class="md" id="md">
-    <header class="md-barre">
-        <div class="md-l1">
-            <a class="md-retour" href="{{ path('modules') }}" title="Retour à la liste des modules">← Modules</a>
-            <h1>{{ module.code }} — {{ module.nomUsuel }}</h1>
-            {% for p in module.promotions %}<span class="md-badge">{{ p.nomCourt }}</span>{% endfor %}
-            {% if lecture %}<span class="pastille info" title="Lecture seule&nbsp;: {{ lecture }}">ⓘ lecture seule</span><span class="sr">&nbsp;: {{ lecture }}</span>{% endif %}
-        </div>
-        <div class="md-l2">
-            <span class="md-libelle" title="Heures étudiant planifiées face à la maquette, sur l'élément {{ g.maquette.element }}, tous modules confondus">Maquette {{ g.maquette.element }} (h étudiant{% if g.maquette.modules|length > 1 %}, {{ g.maquette.modules|length }} modules{% endif %})</span>
-            {% for l in g.maquette.lignes %}
-                {% set t = l.nature ~ ' ' ~ nombre(l.planifie) ~ ' / ' ~ nombre(l.maquette) ~ ' h' %}
-                {% if l.reste == 0 %}<span class="pastille succes">✓ {{ t }}</span>
-                {% elseif l.reste > 0 %}<span class="pastille neutre">{{ t }} · reste {{ nombre(l.reste) }} h</span>
-                {% else %}<span class="pastille attention">⚠ {{ t }} · +{{ nombre(-l.reste) }} h</span>{% endif %}
-            {% endfor %}
-        </div>
-    </header>
+<main class="pm" id="pm">
+    <p class="fil"><a href="{{ path('modules') }}">← Modules</a></p>
 
-    <p class="message attention md-etape">La saisie (cases, détail, sélection, clic droit) arrive à l'étape suivante de l'itération&nbsp;1&nbsp;: cette version affiche le module en lecture.</p>
+    {# l'écran tient dans la fenêtre : la barre, l'entête et la barre de cellule restent en place, seule la grille défile #}
+    <div class="pm-ecran" id="ecran">
+    <div class="pm-collant" id="collant">
+        <div class="pm-bandeau annee" id="b-annee" hidden></div>
+        <header class="pm-barre">
+            <div class="pm-barre-l1">
+                <span class="pm-couleur" id="pastille-couleur" title="Couleur du module"></span>
+                <h1 id="titre">{{ module.code }} — {{ module.nomUsuel }}</h1>
+                <span class="pm-badge" id="porteuse-badge" title="La formation porteuse détient les droits et le budget du module">{{ module.formationPorteuse.nom }}</span>
+                <span class="pm-etat" id="etat" role="status"></span>
+                <span class="pm-avatars" id="avatars"></span>
+                <button type="button" class="pm-btn" id="aide-btn" aria-controls="aide-panneau" aria-expanded="false" title="Raccourcis clavier (touche ?)">Raccourcis <kbd>?</kbd></button>
+                <button type="button" class="pm-btn" id="voir-salles" aria-pressed="false" title="Écrire la salle de chaque séance dans sa case : salle par défaut en gris, salle changée en gras">Salles</button>
+                <button type="button" class="pm-btn" id="grille-seule" aria-pressed="false" title="Masquer le menu du site, l'entête et le détail pour donner toute la hauteur à la grille">Grille seule</button>
+                <button type="button" class="pm-btn" disabled title="Panneau prévu dans une itération ultérieure">Historique <span class="pm-ref">3.5.9</span></button>
+            </div>
+            <div class="pm-barre-l2">
+                <span class="pm-libelle" id="maq-libelle">Maquette (h étudiant)</span>
+                <span class="pm-totaux" id="totaux"></span>
+                <span class="pm-compteurs" id="compteurs"></span>
+            </div>
+            <div class="pm-alertes" id="alertes" hidden></div>
+            <div class="pm-aide-panneau" id="aide-panneau" role="dialog" aria-labelledby="aide-titre" hidden>
+                <div class="pm-aide-tete"><h2 id="aide-titre">Raccourcis clavier</h2><button type="button" class="pm-btn pm-petit pm-leger" id="aide-fermer" aria-label="Fermer les raccourcis">×</button></div>
+                <table>
+                    <tr><th scope="row"><kbd>flèches</kbd></th><td>se déplacer d'une case</td></tr>
+                    <tr><th scope="row">taper un nombre</th><td>remplace la valeur de la case ; la virgule est acceptée (1,5)</td></tr>
+                    <tr><th scope="row"><kbd>Entrée</kbd> · <kbd>Tab</kbd></th><td>valide et descend · valide et passe à droite</td></tr>
+                    <tr><th scope="row"><kbd>Échap</kbd></th><td>annule la saisie en cours, ou la sélection</td></tr>
+                    <tr><th scope="row"><kbd>Suppr</kbd></th><td>vide la case ou la sélection</td></tr>
+                    <tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></th><td>copie les cases sélectionnées, les colle à partir de la case active</td></tr>
+                    <tr><th scope="row">clic droit, <kbd>Menu</kbd> ou <kbd>Maj</kbd>+<kbd>F10</kbd></th><td>actions sur la sélection (groupes, salle, déplacer, copier…) ; sur la colonne Semaine ou Remarques, actions sur la semaine</td></tr>
+                    <tr><th scope="row"><kbd>F2</kbd></th><td>modifie sans effacer</td></tr>
+                    <tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>Z</kbd></th><td>annule votre dernière saisie</td></tr>
+                    <tr><th scope="row"><kbd>Alt</kbd>+<kbd>Entrée</kbd> · double-clic</th><td>aller dans le détail · afficher le détail (salle, évaluation)</td></tr>
+                    <tr><th scope="row"><kbd>Maj</kbd>+flèches · <kbd>Maj</kbd>+clic</th><td>sélectionner une plage de cases</td></tr>
+                    <tr><th scope="row"><kbd>Ctrl</kbd>+clic</th><td>ajouter ou retirer des cases, colonnes ou semaines non adjacentes</td></tr>
+                    <tr><th scope="row">clic sur un en-tête</th><td>toute la colonne, tous les types d'un enseignant, toute la semaine</td></tr>
+                    <tr><th scope="row">colonne Remarques</th><td>remarques et ordre entre les types de la semaine (<kbd>Maj</kbd> ou <kbd>Ctrl</kbd>+clic pour plusieurs semaines)</td></tr>
+                    <tr><th scope="row"><kbd>?</kbd></th><td>ouvrir ou fermer cette aide</td></tr>
+                </table>
+            </div>
+        </header>
+        <section class="pm-maquette" id="maq-panneau" aria-labelledby="maq-titre" tabindex="-1" hidden></section>
+        <div class="pm-bandeau info" id="b-lecture" hidden></div>
+        <div class="pm-bandeau bloquant" id="b-coupe" hidden></div>
+        <div class="pm-bandeau succes" id="b-reco" hidden></div>
+    </div>
 
-    <details class="md-entete">
-        <summary><strong>Entête</strong> <span class="discret">{{ module.promotions|map(p => p.nomCourt)|join(', ') }}{% for t in g.types %} · {{ t.libelle }}{% endfor %}</span></summary>
-        <div class="md-entete-corps">
+    {# entête repliable : identité, promotions, types, enseignants (ordre du paramétrage) #}
+    <details class="pm-entete" id="entete">
+        <summary>
+            <strong>Entête</strong>
+            <span class="pm-discret" id="resume"></span>
+            <span class="pm-entete-lien" id="lien-entete">Modifier l'entête</span>
+        </summary>
+        <div class="pm-entete-corps" id="entete-corps">
             <section>
-                <h2>Identité</h2>
-                <dl>
-                    <dt>Nom officiel</dt><dd>{{ module.nomOfficiel }}</dd>
-                    <dt>Nom usuel</dt><dd>{{ module.nomUsuel }}</dd>
-                    <dt>Nom emploi du temps</dt><dd>{{ module.nomEmploiDuTemps }}</dd>
-                    <dt>Formation porteuse</dt><dd>{{ module.formationPorteuse.nom }}</dd>
-                    <dt>Pôle</dt><dd>{{ module.pole ? module.pole.nom : '—' }}</dd>
+                <h3>Identité <span class="pm-ref">3.4.1</span></h3>
+                <dl class="pm-dl">
+                    <dt>Nom officiel</dt><dd><span id="id-officiel"></span> <span class="pm-discret">repris de la maquette, non modifiable ici</span></dd>
+                    <dt><label for="id-usuel">Nom usuel</label></dt><dd><input id="id-usuel" class="pm-ctrl pm-nom" type="text" maxlength="60"> <span class="pm-discret">liste des modules</span></dd>
+                    <dt><label for="id-edt">Nom emploi du temps</label></dt><dd><input id="id-edt" class="pm-ctrl pm-nom" type="text" maxlength="60"> <span class="pm-discret">envoyé à Hyperplanning et reconnu au retour du flux</span></dd>
+                    <dt>Formation porteuse</dt><dd id="id-porteuse"></dd>
+                    <dt><label for="id-pole">Pôle</label></dt><dd><select id="id-pole" class="pm-ctrl"></select></dd>
+                    <dt><label for="id-couleur">Couleur</label></dt><dd><input id="id-couleur" class="pm-ctrl" type="color"> <span class="pm-discret">pastille à côté du nom, jamais en fond</span></dd>
+                    <dt><label for="id-hors">Hors présence des élèves</label></dt><dd><input id="id-hors" class="pm-ctrl" type="checkbox"></dd>
                 </dl>
-                <table class="tableau">
-                    <caption class="discret">Éléments de maquette et code Apogée saisi</caption>
+                <table class="pm-types pm-elements">
+                    <caption>Éléments de maquette et code Apogée saisi</caption>
                     <thead><tr><th scope="col">Maquette</th><th scope="col">Élément</th><th scope="col">Code Apogée</th></tr></thead>
-                    <tbody>{% for me in module.elements %}<tr><td>{{ me.element.maquette }}</td><td>{{ me.element.code }} {{ me.element.libelle }}</td><td><code>{{ me.codeApogee }}</code></td></tr>{% endfor %}</tbody>
+                    <tbody id="elements"></tbody>
                 </table>
             </section>
             <section>
-                <h2>Types de séance</h2>
-                <table class="tableau">
-                    <thead><tr><th scope="col">Type</th>{% for p in module.promotions %}<th scope="col">{{ p.nomCourt }}</th>{% endfor %}<th scope="col">Groupes</th><th scope="col">Salle par défaut</th></tr></thead>
-                    <tbody>
-                    {% for t in g.types %}
-                        <tr>
-                            <th scope="row">{{ t.libelle }}</th>
-                            {% for p in module.promotions %}<td>{{ t.decoupagePour(p) ? t.decoupagePour(p).nom ~ ' · ' ~ t.decoupagePour(p).groupes|length ~ ' gr.' : '⛔ à choisir' }}</td>{% endfor %}
-                            <td>{{ t.nombreGroupes ?? '—' }}{% if module.promotions|length > 1 %} <span class="discret">{{ t.reunirPromotions ? 'réunies' : 'additionnés' }}</span>{% endif %}</td>
-                            <td>{{ t.salleParDefaut.nom }}</td>
-                        </tr>
-                    {% endfor %}
-                    </tbody>
+                <h3>Promotions <span class="pm-ref">3.4.5</span></h3>
+                <ul class="pm-liste" id="promos"></ul>
+                <div class="pm-ajout pm-edit">
+                    <label for="promo-choix" class="pm-sr">Promotion à ajouter</label>
+                    <select id="promo-choix" class="pm-ctrl"></select>
+                    <button type="button" class="pm-btn pm-ctrl" id="promo-ajout">+ Ajouter</button>
+                </div>
+                <p class="pm-discret">La grille ne propose que les semaines travaillées communes à ces promotions.</p>
+            </section>
+            <section class="pm-large">
+                <h3>Types de séance <span class="pm-ref">3.4.2 · 3.4.3 · 3.4.6</span></h3>
+                <table class="pm-types">
+                    <thead id="types-tete"></thead>
+                    <tbody id="types"></tbody>
                 </table>
+                <div class="pm-ajout pm-edit">
+                    <label for="type-choix" class="pm-sr">Type à ajouter</label>
+                    <select id="type-choix" class="pm-ctrl"><option>CM</option><option>TD</option><option selected>TP</option><option>Contrôle</option></select>
+                    <label for="duree-choix" class="pm-sr">Durée</label>
+                    <select id="duree-choix" class="pm-ctrl"><option value="1">1 h</option><option value="1.5" selected>1,5 h</option><option value="2">2 h</option><option value="3">3 h</option><option value="4">4 h</option></select>
+                    <button type="button" class="pm-btn pm-ctrl" id="type-ajout">+ Ajouter un type</button>
+                    <span class="pm-msg" id="type-msg" role="status"></span>
+                </div>
+                <p class="pm-discret">Un type de séance est un triplet (type, durée, découpage) : TP 3 h et TP 1,5 h coexistent, et aussi « TP dangereux 3 h » et « TP standard 3 h ». Pour chaque promotion, on choisit un de ses découpages en groupes (définis dans la page de la promotion) ; le nombre de groupes en découle, et la composition dépliée montre les groupes Hyperplanning de l'export.</p>
             </section>
             <section>
-                <h2>Enseignants</h2>
-                <ol class="md-ens">{% for e in module.enseignants %}<li>{{ e.estSansEnseignant ? 'Sans enseignant' : e.personne.nomComplet }} <span class="discret">— {{ e.typesAssures|map(t => t.libelle)|join(', ') }}</span></li>{% endfor %}</ol>
+                <h3>Enseignants <span class="pm-ref">3.4.4</span></h3>
+                <p class="pm-discret">Cochez les types de séance que chacun assure : seules ces colonnes apparaissent dans la grille.</p>
+                <ul class="pm-liste" id="enseignants"></ul>
+                <div class="pm-ajout pm-edit">
+                    <label for="ens-choix" class="pm-sr">Enseignant à ajouter</label>
+                    <select id="ens-choix" class="pm-ctrl"></select>
+                    <button type="button" class="pm-btn pm-ctrl" id="ens-ajout">+ Ajouter</button>
+                </div>
             </section>
+            <div class="pm-confirm" id="confirm" role="dialog" aria-labelledby="confirm-titre" hidden></div>
         </div>
     </details>
 
-    <div class="md-boite">
-        <table class="md-grille">
-            <caption class="sr">Séances par semaine, enseignant et type de séance</caption>
-            <thead>
-                <tr>
-                    <th scope="col" rowspan="2" class="md-sem">Semaine</th>
-                    {% for x in g.enTete %}<th scope="colgroup" colspan="{{ x.n }}" class="md-ens md-bloc{{ x.e.estSansEnseignant ? ' sans' }}" title="{{ x.e.estSansEnseignant ? 'Séances en autonomie' : x.e.personne.nomComplet }}">{{ x.e.nomCourt }}</th>{% endfor %}
-                    <th scope="colgroup" colspan="{{ g.types|length }}" class="md-calc md-bloc">Séances par groupe</th>
-                    <th scope="col" rowspan="2" class="md-rem md-bloc">Remarques</th>
-                </tr>
-                <tr>
-                    {% for c in g.colonnes %}<th scope="col" class="md-type{{ loop.first or c.e != g.colonnes[loop.index0 - 1].e ? ' md-bloc' }}">{{ c.t.libelle }}</th>{% endfor %}
-                    {% for t in g.types %}<th scope="col" class="md-calc{{ loop.first ? ' md-bloc' }}">{{ t.libelle }}</th>{% endfor %}
-                </tr>
-            </thead>
-            <tbody>
-            {% for s in g.semaines %}
-                {% if s.etat == 'vacances' %}
-                    <tr class="md-vac"><th scope="row" class="md-sem">{{ s.numero }}</th><td colspan="{{ g.colonnes|length + g.types|length + 1 }}">{{ s.note }}</td></tr>
-                {% else %}
-                    <tr class="{{ s.etat == 'grisee' ? 'md-grisee' }}">
-                        <th scope="row" class="md-sem"><span class="md-s">{{ s.numero }}</span> <span class="md-date">{{ s.lundi|date('d/m') }}</span>{% if s.note %}<span class="md-note">{{ s.etat == 'grisee' ? '🔒 ' }}{{ s.note }}</span>{% endif %}</th>
-                        {% for c in s.cases %}
-                            {% set col = g.colonnes[loop.index0] %}
-                            <td class="md-case{{ loop.first or col.e != g.colonnes[loop.index0 - 1].e ? ' md-bloc' }}{{ c and c.nombre != c.nombre|round ? ' md-nonentier' }}"{% if c and c.salle %} title="Salle&nbsp;: {{ c.salle.nom }}"{% endif %}>{% if c and c.nombre %}{{ nombre(c.nombre) }}{% if c.evaluation %}<span class="md-i" title="Évaluation">É</span>{% endif %}{% if c.salle %}<span class="md-salle" aria-label="salle {{ c.salle.nom }}"></span>{% endif %}{% endif %}</td>
-                        {% endfor %}
-                        {% for t in g.types %}
-                            {% set n = s.parGroupe[t.id] %}
-                            <td class="md-calc{{ loop.first ? ' md-bloc' }}{{ n is not null and n != n|round ? ' md-alerte' }}"{% if n is not null and n != n|round %} title="Nombre non entier de séances par groupe"{% endif %}>{% if n is not null %}{{ n != n|round ? '⚠ ' }}{{ nombre(n) }}{% endif %}</td>
-                        {% endfor %}
-                        <td class="md-rem md-bloc">{% if s.etat == 'grisee' and s.aReplacer %}⚠ {{ nombre(s.aReplacer) }} à replacer{% elseif s.remarques %}{{ s.remarques.remarquePlanification }}{% if s.remarques.remarquePedagogique %} <span class="discret">{{ s.remarques.remarquePedagogique }}</span>{% endif %}{% endif %}</td>
-                    </tr>
-                {% endif %}
-            {% endfor %}
-            </tbody>
-            <tfoot>
-                <tr>
-                    <th scope="row" class="md-sem">Total</th>
-                    {% for n in g.totalColonnes %}<td class="md-case{{ loop.first or g.colonnes[loop.index0].e != g.colonnes[loop.index0 - 1].e ? ' md-bloc' }}">{{ n ? nombre(n) }}</td>{% endfor %}
-                    {% for t in g.types %}<td class="md-calc{{ loop.first ? ' md-bloc' }}">{{ g.parGroupeTotal[t.id] is defined ? nombre(g.parGroupeTotal[t.id]) }}</td>{% endfor %}
-                    <td class="md-rem md-bloc"></td>
-                </tr>
-            </tfoot>
-        </table>
+    {# détail : celui de la case ou des cases sélectionnées, ou celui de la semaine quand on est dans la colonne Remarques #}
+    <section class="pm-cellule" id="cellule" aria-label="Détail de la case active">
+        <span class="pm-pointe" id="cel-pointe" aria-hidden="true"></span>
+        <div class="pm-cel-tete">
+            <span class="pm-cel-type" id="cel-type" hidden></span>
+            <strong class="pm-cel-pos" id="cel-pos"></strong>
+            <span class="pm-cel-indice" id="cel-indice"></span>
+            <button type="button" class="pm-btn pm-petit" id="cel-ouvrir" hidden>Afficher le détail <kbd>Alt</kbd>+<kbd>Entrée</kbd></button>
+            <button type="button" class="pm-btn pm-petit pm-leger pm-cel-fermer" id="cel-fermer" aria-label="Fermer le détail" title="Fermer le détail (la grille gagne de la hauteur)">×</button>
+        </div>
+        <div class="pm-cel-l1">
+            <span class="pm-cel-groupe" id="cel-case">
+                <label>Salle <span class="pm-ref">3.5.2</span> <select id="cel-salle"></select></label>
+                <label><input type="checkbox" id="cel-eval"> Évaluation pendant la séance <span class="pm-ref">3.5.8</span></label>
+            </span>
+            <div class="pm-cel-groupes" id="cel-groupes" role="group" aria-labelledby="cel-groupes-tit" hidden></div>
+            <fieldset class="pm-ordre" id="cel-ordre" hidden><legend>Ordre dans la semaine <span class="pm-ref">3.5.4</span></legend></fieldset>
+            <span class="pm-msg" id="cel-msg" role="status"></span>
+        </div>
+        <div class="pm-cel-l2" id="cel-semaine" hidden>
+            <label class="pm-champ-large">Remarque de planification <span class="pm-ref">3.5.5</span><textarea id="rem-plan" rows="2"></textarea></label>
+            <label class="pm-champ-large">Remarque pédagogique <span class="pm-ref">3.5.6</span><textarea id="rem-peda" rows="2"></textarea></label>
+        </div>
+    </section>
+
+    <div class="pm-boite" id="boite">
+        <table class="pm-grille" id="grille" role="grid" aria-label="Planification du module par semaine"></table>
+    </div>
     </div>
 
-    <p class="md-legende discret">Chiffre&nbsp;: nombre de séances de la semaine · É&nbsp;: évaluation · coin&nbsp;: salle différente de la salle par défaut · ⚠&nbsp;: nombre non entier de séances par groupe · bande hachurée&nbsp;: semaine sans cours · 🔒 ligne grisée&nbsp;: une promotion du module n'a pas cours.</p>
+    <p class="pm-legende">
+        <span><span class="pm-ex pm-salle-changee"></span> salle différente de la salle par défaut (bouton « Salles » pour les voir toutes)</span>
+        <span><span class="pm-e" style="position:static">É</span> évaluation</span>
+        <span><span class="pm-ic bloquant">⛔</span> bloque l'export ou non enregistrée</span>
+        <span><span class="pm-ic attention">⚠</span> à vérifier</span>
+        <span>bande hachurée : semaine sans cours</span>
+        <span>🔒 ligne grisée : une promotion du module n'a pas cours, lecture seule</span>
+        <span><span class="pm-ex pm-grp-choisi"></span> groupes choisis à la main (sinon répartis dans l'ordre des colonnes)</span>
+        <span>cadre de couleur et initiales : case où travaille quelqu'un d'autre (nom au survol)</span>
+    </p>
+
+
+    <div class="pm-menu-ctx" id="menu-ctx" role="menu" aria-label="Actions" hidden></div>
+    <div class="pm-menu-ctx pm-sous" id="menu-sous" role="menu" hidden></div>
+    <div class="pm-toast" id="toast" role="status" hidden></div>
+    <div class="pm-sr" id="annonce" aria-live="polite"></div>
+    <div class="pm-sr" id="annonce-forte" aria-live="assertive"></div>
 </main>
+
+<script type="application/json" id="donnees">{{ {
+    etat: etat,
+    jeton: csrf_token('module'),
+    urls: {
+        etat: path('module_etat', {id: module.id}),
+        cases: path('module_cases', {id: module.id}),
+        semaines: path('module_semaines', {id: module.id}),
+        entete: path('module_entete', {id: module.id}),
+    },
+}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
 {% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/module.js') }}"></script>{% endblock %}

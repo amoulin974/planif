@@ -26,6 +26,10 @@ class Module
     #[ORM\Column]
     private bool $horsPresence = false;
 
+    /** Numéro de version de l'entête : une modification faite sur une version dépassée est refusée (T1) */
+    #[ORM\Column]
+    private int $versionEntete = 1;
+
     /** @var Collection<int, Promotion> */
     #[ORM\ManyToMany(targetEntity: Promotion::class)]
     #[ORM\JoinTable(name: 'module_promotion')]
@@ -73,6 +77,11 @@ class Module
     public function setPole(?Pole $p): static { $this->pole = $p; return $this; }
     public function getCouleur(): ?string { return $this->couleur; }
     public function setCouleur(?string $c): static { $this->couleur = $c; return $this; }
+    public function getVersionEntete(): int { return $this->versionEntete; }
+    public function incrementerVersionEntete(): static { ++$this->versionEntete; return $this; }
+    public function retirerPromotion(Promotion $p): static { $this->promotions->removeElement($p); return $this; }
+    public function retirerTypeSeance(TypeSeance $t): static { $this->typesSeance->removeElement($t); return $this; }
+    public function retirerEnseignant(EnseignantModule $e): static { $this->enseignants->removeElement($e); return $this; }
     public function isHorsPresence(): bool { return $this->horsPresence; }
     public function setHorsPresence(bool $v): static { $this->horsPresence = $v; return $this; }
 

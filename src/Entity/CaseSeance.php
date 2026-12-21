@@ -71,6 +71,7 @@ class CaseSeance
     public function setGroupes(?array $g): static { $this->groupes = $g; return $this; }
     public function getVersion(): int { return $this->version; }
     public function getModifieeLe(): \DateTimeImmutable { return $this->modifieeLe; }
+    public function getModifieePar(): ?Personne { return $this->modifieePar; }
 
     public function marquerModifiee(?Personne $par): static
     {
