@@ -193,3 +193,32 @@ def test_un_seul_ascenseur_celui_de_la_grille(ouvrir):
     page.click('#entete summary')
     page.wait_for_timeout(300)
     assert page.evaluate('document.documentElement.scrollHeight <= window.innerHeight')
+
+
+def test_colonne_a_pourvoir_bloque_l_export_puis_s_attribue(ouvrir):
+    page = ouvrir('adurand')
+    page.click('#entete summary')
+    page.click('#ong-ens')
+    page.select_option('#ens-choix', '__pourvoir')
+    page.click('#ens-ajout')
+    page.locator('li.pm-nouveau .pm-puce input').nth(1).click()  # TD 1,5 h
+    page.wait_for_selector('th.pm-ens.pourvoir')
+    noms = page.locator('#enseignants .pm-ens-nom').all_inner_texts()
+    assert noms[-2:] == ['À pourvoir', 'Autonomie']
+    c = cle(page, 'S49', 'À pourvoir', 'TD 1,5 h')
+    assert c.split('|')[1] == '-1'
+    saisir(page, c, '2')
+    enregistre(page)
+    page.wait_for_function("document.getElementById('compteurs').textContent.includes('bloque')")
+    page.click('#compteurs .pm-pastille.bloquant')
+    assert 'à pourvoir' in page.inner_text('#alertes')
+    page.click('#ong-ens')
+    page.get_by_role('button', name='Attribuer…').click()
+    page.locator('.pm-remplacer select').select_option(label='Damien Leroy')
+    page.locator('.pm-remplacer .pm-principal').click()
+    enregistre(page)
+    page.reload()
+    page.wait_for_selector('input.pm-saisie')
+    assert page.locator('th.pm-ens.pourvoir').count() == 0
+    c2 = cle(page, 'S49', 'D. Leroy', 'TD 1,5 h')
+    assert page.input_value(f'input[data-cle="{c2}"]') == '2'

@@ -65,7 +65,7 @@ abstract class AvecDonneesDeDemo extends WebTestCase
         return $e;
     }
 
-    /** Identifiants navigateur : « Sans enseignant » vaut 0 */
+    /** Identifiants navigateur : « Autonomie » vaut 0, « À pourvoir » -1 */
     protected function idEnseignant(array $etat, string $nom): int
     {
         foreach ($etat['enseignants'] as $e) {

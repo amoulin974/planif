@@ -62,7 +62,7 @@ class EnregistrementModule
     private function enseignant(Module $m, int $id): ?EnseignantModule
     {
         foreach ($m->getEnseignants() as $e) {
-            if (0 === $id ? $e->estSansEnseignant() : $e->getId() === $id) {
+            if ($e->getIdNavigateur() === $id) {
                 return $e;
             }
         }
@@ -90,7 +90,7 @@ class EnregistrementModule
         $r = ['ok' => [], 'conflits' => [], 'refus' => []];
         foreach (\array_slice($cases, 0, 2000) as $x) {
             $cle = (string) ($x['cle'] ?? '');
-            if (!preg_match('/^(S\d{1,2})\|(\d+)\|(\d+)$/', $cle, $p)) {
+            if (!preg_match('/^(S\d{1,2})\|(-1|\d+)\|(\d+)$/', $cle, $p)) { // -1 : colonne « À pourvoir »
                 $r['refus'][$cle] = 'case inconnue';
                 continue;
             }
@@ -281,13 +281,14 @@ class EnregistrementModule
         }
         $this->em->flush();
 
-        // enseignants (3.4.4) : ordre de la liste = ordre des colonnes ; « Sans enseignant » a l'identifiant 0
+        // enseignants (3.4.4) : ordre de la liste = ordre des colonnes ; colonnes particulières : « Autonomie » (0, 3.5.3), « À pourvoir » (-1, 3.5.11)
         $gardesE = [];
         $dejaPersonnes = [];
         foreach (array_values((array) ($d['enseignants'] ?? [])) as $rang => $x) {
-            $eid = (int) ($x['id'] ?? -1);
+            $eid = (int) ($x['id'] ?? -2);
             $pers = isset($x['personne']) && null !== $x['personne'] ? $this->em->find(Personne::class, (int) $x['personne']) : null;
-            if (0 !== $eid && !$pers) {
+            $particuliere = EnseignantModule::AUTONOMIE === $eid || EnseignantModule::A_POURVOIR === $eid;
+            if (!$particuliere && !$pers) {
                 throw new \DomainException('Enseignant inconnu.');
             }
             if ($pers && isset($dejaPersonnes[$pers->getId()])) {
@@ -298,10 +299,10 @@ class EnregistrementModule
             }
             $e = $eid < self::PROVISOIRE ? $this->enseignant($m, $eid) : null;
             if (!$e) {
-                $m->ajouterEnseignant($e = new EnseignantModule($m, 0 === $eid ? null : $pers, $rang));
+                $m->ajouterEnseignant($e = new EnseignantModule($m, EnseignantModule::AUTONOMIE === $eid ? null : $pers, $rang, EnseignantModule::A_POURVOIR === $eid && !$pers));
                 $this->em->persist($e);
-            } elseif (!$e->estSansEnseignant()) {
-                $e->setPersonne($pers); // « Remplacer » : la colonne et ses séances passent à la personne choisie
+            } elseif (!$e->estAutonomie() && ($pers || !$e->estAPourvoir())) {
+                $e->setPersonne($pers); // « Remplacer », ou « Attribuer » une colonne à pourvoir : la colonne et ses séances passent à la personne choisie
             }
             $e->setRang($rang);
             $voulus = [];
@@ -337,7 +338,7 @@ class EnregistrementModule
 
         return [
             'types' => array_map(static fn (TypeSeance $t) => $t->getId(), $corres['types']),
-            'enseignants' => array_map(static fn (EnseignantModule $e) => $e->estSansEnseignant() ? 0 : $e->getId(), $corres['enseignants']),
+            'enseignants' => array_map(static fn (EnseignantModule $e) => $e->getIdNavigateur(), $corres['enseignants']),
         ];
     }
 }

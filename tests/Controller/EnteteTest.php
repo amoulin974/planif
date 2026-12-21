@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\EnseignantModule;
 use App\Service\EnregistrementModule;
 use App\Tests\AvecDonneesDeDemo;
 
@@ -159,5 +160,39 @@ class EnteteTest extends AvecDonneesDeDemo
 
         $apres = $this->etat($this->module('Dév web'));
         self::assertSame(['Dév web', $e['versionEntete']], [$apres['identite']['nomUsuel'], $apres['versionEntete']]);
+    }
+
+    public function testColonneAPourvoirPuisAttribuee(): void
+    {
+        $this->connecter('adurand');
+        $e = $this->etat($this->module('Dév web'));
+        self::assertSame(0, $this->idEnseignant($e, 'Autonomie'));
+        $td = $this->idType($e, 'TD', 1.5);
+        $p = $this->payload($e);
+        // « À pourvoir » se place avant « Autonomie », toujours en fin de liste
+        array_splice($p['enseignants'], \count($p['enseignants']) - 1, 0, [['id' => EnseignantModule::A_POURVOIR, 'personne' => null, 't' => [$td]]]);
+        [$statut, $r] = $this->entete($p);
+        self::assertSame(200, $statut);
+        self::assertSame(EnseignantModule::A_POURVOIR, $this->idEnseignant($r['etat'], 'À pourvoir'));
+        self::assertSame(['À pourvoir', 'Autonomie'], \array_slice(array_column($r['etat']['enseignants'], 'nom'), -2));
+
+        // une séance à pourvoir, puis la personne est trouvée : « Attribuer » lui donne la colonne et ses séances
+        $cle = 'S50|-1|' . $td;
+        [$statut, $c] = $this->json("/modules/{$this->id}/cases", ['cases' => [['cle' => $cle, 'n' => 2, 'v' => 0]]]);
+        self::assertSame([200, [$cle => 1]], [$statut, $c['ok']]);
+        $p = $this->payload($r['etat']);
+        foreach ($p['enseignants'] as &$x) {
+            if (EnseignantModule::A_POURVOIR === $x['id']) {
+                $x['personne'] = $this->personne('dleroy')->getId();
+            }
+        }
+        unset($x);
+        [$statut, $r] = $this->entete($p);
+        self::assertSame(200, $statut);
+        $leroy = $this->idEnseignant($r['etat'], 'D. Leroy');
+        self::assertGreaterThan(0, $leroy);
+        self::assertSame($leroy, $r['correspondances']['enseignants'][EnseignantModule::A_POURVOIR]);
+        self::assertNotContains('À pourvoir', array_column($r['etat']['enseignants'], 'nom'));
+        self::assertSame(2.0, (float) $r['etat']['cases']["S50|$leroy|$td"]['n']);
     }
 }

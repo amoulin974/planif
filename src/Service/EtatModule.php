@@ -26,7 +26,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * État complet de l'écran d'un module (UC-4), envoyé au navigateur en JSON : entête, calendrier, cases et leurs versions,
  * remarques, charge des promotions, maquette par élément (3.6.1) et personnes présentes.
  * Les semaines sont désignées par leur numéro (« S39 ») : un module couvre au plus une année universitaire.
- * La colonne « Sans enseignant » a l'identifiant 0 côté navigateur.
+ * Colonnes particulières côté navigateur : « Autonomie » a l'identifiant 0, « À pourvoir » -1.
  */
 class EtatModule
 {
@@ -98,12 +98,12 @@ class EtatModule
                 'porteuse' => $t->getPorteuseEffective()?->getNomCourt(),
             ], $m->getTypesSeance()->getValues()),
             'enseignants' => array_map(static fn (EnseignantModule $e) => [
-                'id' => $e->estSansEnseignant() ? 0 : $e->getId(),
+                'id' => $e->getIdNavigateur(),
                 'personne' => $e->getPersonne()?->getId(),
-                'nom' => $e->estSansEnseignant() ? 'Sans enseignant' : $e->getPersonne()->getNomCourt(),
-                'complet' => $e->estSansEnseignant() ? 'Sans enseignant (autonomie)' : $e->getPersonne()->getNomComplet(),
+                'nom' => $e->getNomCourt(),
+                'complet' => $e->getNomComplet(),
                 't' => array_map(static fn (TypeSeance $t) => $t->getId(), $e->getTypesAssures()->getValues()),
-            ], $m->getEnseignants()->getValues()),
+            ], $this->parRang($m->getEnseignants()->getValues())),
             'autresEnseignants' => $this->autresEnseignants($m),
             'cases' => $this->cases($m),
             'remarques' => $this->remarques($m),
@@ -215,7 +215,7 @@ class EtatModule
     {
         $e = $c->getEnseignant();
 
-        return 'S' . (int) $c->getLundi()->format('W') . '|' . ($e->estSansEnseignant() ? 0 : $e->getId()) . '|' . $c->getTypeSeance()->getId();
+        return 'S' . (int) $c->getLundi()->format('W') . '|' . $e->getIdNavigateur() . '|' . $c->getTypeSeance()->getId();
     }
 
     /** @return array<string, array<string, mixed>>|object */
@@ -411,5 +411,18 @@ class EtatModule
     public static function estOuverte(Promotion $p): bool
     {
         return EtatPromotion::Ouverte === $p->getEtat();
+    }
+
+    /**
+     * Ordre des colonnes (3.4.4) : la collection suit le rang au chargement, pas après un ajout dans la même requête.
+     *
+     * @param list<EnseignantModule> $l
+     * @return list<EnseignantModule>
+     */
+    private function parRang(array $l): array
+    {
+        usort($l, static fn (EnseignantModule $a, EnseignantModule $b) => $a->getRang() <=> $b->getRang());
+
+        return $l;
     }
 }

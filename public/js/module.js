@@ -11,7 +11,12 @@
     // règle (21/12/2026) : un type de séance aux promotions réunies compte sur l'élément de la promotion qui porte ;
     // sinon, chaque promotion compte ses heures sur l'élément de sa maquette
     let ELEMENTS = [], ELEMENT_DE = {}, maquette = {};
-    const SANS = 0, PROVISOIRE = 1000000; // « Sans enseignant » ; identifiants provisoires des types et enseignants créés ici
+    const PROVISOIRE = 1000000; // identifiants provisoires des types et enseignants créés ici
+    const SANS = 0, POURVOIR = -1;
+    // colonnes particulières, toujours en fin de liste : « À pourvoir » (enseignant à trouver, 3.5.11) puis « Autonomie » (sans enseignant, 3.5.3)
+    const special = (id) => id === SANS || id === POURVOIR;
+    const ENS_SANS = () => ({id: SANS, nom: 'Autonomie', complet: 'Autonomie : séances sans enseignant', t: new Set()});
+    const ENS_POURVOIR = () => ({id: POURVOIR, nom: 'À pourvoir', complet: "À pourvoir : enseignant à trouver (bloque l'export)", t: new Set()});
     let nId = PROVISOIRE;
     let types = [];
     // une teinte par couple (type, durée), la même dans tous les modules (paramétrée avec les types, 1.5.4)
@@ -108,8 +113,8 @@
     const absentes = (s) => promotions.filter((p) => p.hors.includes(s)).map((p) => p.nom);
     const seances = (filtre) => Object.entries(v).filter(([c, n]) => n && filtre(c.split('|'))).reduce((a, [, n]) => a + n, 0);
     const colonnes = () => { const c = []; enseignants.forEach((e) => types.forEach((t) => { if (e.t.has(t.id)) c.push({e, t}); })); return c; };
-    const nomEns = (e) => e.id === SANS ? 'sans enseignant' : e.nom;
-    const position = (cle) => { const [s, e, t] = cle.split('|'); const ens = ensDe(Number(e)); return `${s} · ${ens ? (ens.id === SANS ? 'Sans enseignant' : ens.nom) : '?'} · ${typeDe(Number(t)) ? libType(typeDe(Number(t))) : '?'}`; };
+    const nomEns = (e) => e.id === SANS ? 'la colonne Autonomie' : e.id === POURVOIR ? 'la colonne À pourvoir' : e.nom;
+    const position = (cle) => { const [s, e, t] = cle.split('|'); const ens = ensDe(Number(e)); return `${s} · ${ens ? ens.nom : '?'} · ${typeDe(Number(t)) ? libType(typeDe(Number(t))) : '?'}`; };
     const inputDe = (cle) => grille.querySelector(`input[data-cle="${cle}"]`);
     const elem = (r, c) => grille.querySelector(`input[data-r="${r}"][data-c="${c}"], button[data-r="${r}"][data-c="${c}"]`);
     const charge = (s) => {
@@ -565,11 +570,11 @@
             [[monter, '▲', -1, 'Monter'], [descendre, '▼', 1, 'Descendre']].forEach(([b, txt, d, lib]) => {
                 b.type = 'button'; b.className = 'pm-btn pm-petit pm-leger pm-edit pm-ctrl'; b.textContent = txt; b.setAttribute('aria-label', `${lib} ${nomEns(e)}`); b.title = `${lib} dans la liste et dans la grille`;
                 const j = i + d;
-                b.disabled = e.id === SANS || j < 0 || j >= enseignants.length || enseignants[j].id === SANS;
+                b.disabled = special(e.id) || j < 0 || j >= enseignants.length || special(enseignants[j].id);
                 b.addEventListener('click', () => { enseignants.splice(i, 1); enseignants.splice(j, 0, e); enregistrerSimple(); tout(); $('enseignants').children[j]?.querySelector(`[aria-label^="${lib}"]`)?.focus(); });
             });
             li.append(monter, descendre);
-            const nom = document.createElement('span'); nom.className = 'pm-ens-nom' + (e.id === SANS ? ' sans' : ''); nom.textContent = e.nom; nom.title = e.complet || e.nom; li.append(nom);
+            const nom = document.createElement('span'); nom.className = 'pm-ens-nom' + (e.id === SANS ? ' sans' : e.id === POURVOIR ? ' pourvoir' : ''); nom.textContent = e.nom; nom.title = e.complet || e.nom; li.append(nom);
             const puces = document.createElement('span'); puces.className = 'pm-puces';
             types.forEach((t) => {
                 const lab = document.createElement('label'); lab.className = 'pm-puce' + (e.t.has(t.id) ? ' on' : '');
@@ -586,19 +591,20 @@
             li.append(puces);
             const actions = document.createElement('span'); actions.className = 'pm-actions-ligne';
             if (e.id !== SANS) {
-                const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'pm-btn pm-petit pm-edit pm-ctrl'; rb.textContent = 'Remplacer…';
-                rb.title = `Remplacer ${e.nom} par une autre personne en gardant ses séances`;
+                const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'pm-btn pm-petit pm-edit pm-ctrl'; rb.textContent = e.id === POURVOIR ? 'Attribuer…' : 'Remplacer…';
+                rb.title = e.id === POURVOIR ? 'Attribuer les séances à pourvoir à la personne trouvée' : `Remplacer ${e.nom} par une autre personne en gardant ses séances`;
                 rb.addEventListener('click', () => ouvrirRemplacement(li, e, rb));
                 actions.append(rb);
             }
-            actions.append(boutonRetirer(`Retirer ${nomEns(e)}`, (b) => retrait(b, e.id === SANS ? 'la colonne Sans enseignant' : e.nom, ([, ee]) => Number(ee) === e.id,
-                () => { Object.keys(v).forEach((c) => { if (Number(c.split('|')[1]) === e.id) delete v[c]; }); enseignants.splice(enseignants.indexOf(e), 1); if (e.id !== SANS) autresEnseignants.push({id: e.personne, nom: e.nom, complet: e.complet}); })));
+            actions.append(boutonRetirer(`Retirer ${nomEns(e)}`, (b) => retrait(b, nomEns(e), ([, ee]) => Number(ee) === e.id,
+                () => { Object.keys(v).forEach((c) => { if (Number(c.split('|')[1]) === e.id) delete v[c]; }); enseignants.splice(enseignants.indexOf(e), 1); if (!special(e.id)) autresEnseignants.push({id: e.personne, nom: e.nom, complet: e.complet}); })));
             li.append(actions);
             if (e.id === nouvelEns) { const p = document.createElement('span'); p.className = 'pm-msg info'; p.style.flexBasis = '100%'; p.textContent = 'ⓘ Cochez ses types de séance : ses colonnes apparaîtront dans la grille.'; li.append(p); }
             ul.append(li);
         });
         const options = autresEnseignants.map((x) => `<option value="${x.id}">${esc(x.complet)}</option>`);
-        if (!enseignants.some((e) => e.id === SANS)) options.push('<option value="__sans">Sans enseignant (autonomie)</option>');
+        if (!enseignants.some((e) => e.id === POURVOIR)) options.push('<option value="__pourvoir">À pourvoir (enseignant à trouver)</option>');
+        if (!enseignants.some((e) => e.id === SANS)) options.push('<option value="__sans">Autonomie (sans enseignant)</option>');
         $('ens-choix').innerHTML = options.join('');
         $('ens-ajout').disabled = !options.length;
     }
@@ -606,30 +612,34 @@
         if (li.querySelector('.pm-remplacer')) return;
         const n = seances(([, ee]) => Number(ee) === e.id);
         const f = document.createElement('div'); f.className = 'pm-remplacer';
-        f.innerHTML = `<label>Remplacer ${esc(e.nom)} par <select>${autresEnseignants.map((x) => `<option value="${x.id}">${esc(x.complet)}</option>`).join('')}</select></label>
-            <button type="button" class="pm-btn pm-principal">Remplacer</button><button type="button" class="pm-btn pm-leger">Annuler</button>
+        const attribuer = e.id === POURVOIR;
+        f.innerHTML = `<label>${attribuer ? 'Attribuer les séances à pourvoir à' : `Remplacer ${esc(e.nom)} par`} <select>${autresEnseignants.map((x) => `<option value="${x.id}">${esc(x.complet)}</option>`).join('')}</select></label>
+            <button type="button" class="pm-btn pm-principal">${attribuer ? 'Attribuer' : 'Remplacer'}</button><button type="button" class="pm-btn pm-leger">Annuler</button>
             <span class="pm-discret">Ses ${pluriel(n, 'séance', 'séances')} et ses types de séance passent à la personne choisie.</span>`;
         const [ok, non] = f.querySelectorAll('button'), sel = f.querySelector('select');
         ok.disabled = !autresEnseignants.length;
         non.addEventListener('click', () => { f.remove(); bouton.focus(); });
         f.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { f.remove(); bouton.focus(); } });
         ok.addEventListener('click', () => {
-            // la colonne garde son identifiant : seule la personne change, avec ses séances (3.4.4)
+            // la colonne garde son identifiant : seule la personne change, avec ses séances (3.4.4) ;
+            // « Attribuer » une colonne à pourvoir (3.5.11) : le serveur en fait une colonne ordinaire et renvoie son identifiant
             const snap = photo(), ancien = e.nom, p = autresEnseignants.find((x) => String(x.id) === sel.value), nouveau = p.nom;
-            autresEnseignants.splice(autresEnseignants.indexOf(p), 1); autresEnseignants.push({id: e.personne, nom: e.nom, complet: e.complet});
+            autresEnseignants.splice(autresEnseignants.indexOf(p), 1); if (!attribuer) autresEnseignants.push({id: e.personne, nom: e.nom, complet: e.complet});
             e.personne = p.id; e.nom = p.nom; e.complet = p.complet;
+            if (attribuer) { enseignants.splice(enseignants.indexOf(e), 1); const pos = enseignants.findIndex((x) => special(x.id) && x !== e); enseignants.splice(pos < 0 ? enseignants.length : pos, 0, e); }
             enregistrerSimple(); tout();
-            toast(`${ancien} remplacé par ${nouveau} : ${pluriel(n, 'séance conservée', 'séances conservées')}.`, snap);
+            toast(attribuer ? `Séances à pourvoir attribuées à ${nouveau}${N}: ${pluriel(n, 'séance', 'séances')}.` : `${ancien} remplacé par ${nouveau} : ${pluriel(n, 'séance conservée', 'séances conservées')}.`, snap);
         });
         li.append(f); sel.focus();
     }
     $('ens-ajout').addEventListener('click', () => {
         const n = $('ens-choix').value; if (!n) return;
-        if (n === '__sans') { enseignants.push({id: SANS, personne: null, nom: 'Sans enseignant', complet: 'Sans enseignant (autonomie)', t: new Set()}); nouvelEns = SANS; }
+        if (n === '__sans') { enseignants.push({...ENS_SANS(), personne: null}); nouvelEns = SANS; }
+        else if (n === '__pourvoir') { const pos = enseignants.findIndex((e) => e.id === SANS); enseignants.splice(pos < 0 ? enseignants.length : pos, 0, {...ENS_POURVOIR(), personne: null}); nouvelEns = POURVOIR; }
         else {
             const p = autresEnseignants.find((x) => String(x.id) === n);
             autresEnseignants.splice(autresEnseignants.indexOf(p), 1);
-            const pos = enseignants.findIndex((e) => e.id === SANS);
+            const pos = enseignants.findIndex((e) => special(e.id));
             enseignants.splice(pos < 0 ? enseignants.length : pos, 0, {id: ++nId, personne: p.id, nom: p.nom, complet: p.complet, t: new Set()}); nouvelEns = nId;
         }
         enregistrerSimple(); tout();
@@ -724,7 +734,7 @@
         let h = '<thead><tr><th rowspan="2" scope="col" class="pm-sem">Semaine</th>';
         enseignants.forEach((e) => {
             const n = cols.filter((c) => c.e === e).length;
-            if (n) h += `<th colspan="${n}" scope="colgroup" class="pm-ens pm-bloc${e.id === SANS ? ' sans' : ''}" data-ens="${e.id}" title="${esc(e.complet || e.nom)}">${e.id === SANS ? '—' : esc(e.nom)}</th>`;
+            if (n) h += `<th colspan="${n}" scope="colgroup" class="pm-ens pm-bloc${e.id === SANS ? ' sans' : e.id === POURVOIR ? ' pourvoir' : ''}" data-ens="${e.id}" title="${esc(e.complet || e.nom)}">${e.id === POURVOIR ? '⛔ ' : ''}${esc(e.nom)}</th>`;
         });
         h += `<th colspan="${types.length}" scope="colgroup" class="pm-calc pm-bloc" title="Séances de la semaine divisées par le nombre de groupes : chaque groupe doit avoir le même nombre">Séances par groupe</th>
               <th rowspan="2" scope="col" class="pm-remcol pm-bloc">Remarques<button type="button" class="pm-poignee" id="poignee-rem" aria-label="Largeur de la colonne Remarques : flèches gauche et droite" title="Glisser pour élargir ou réduire la colonne Remarques"></button></th>
@@ -887,6 +897,9 @@
         Object.keys(v).filter((c) => v[c] % 1 !== 0 && !h.has(c.split('|')[0])).forEach((c) => alertes.push({niv: 'bloquant', txt: `${position(c)} : ${affiche(v[c])} séance, nombre non entier. Bloque l'export vers Hyperplanning.`, cle: c}));
         types.filter((t) => t.sansDecoupage).forEach((t) => alertes.push({niv: 'bloquant', txt: `${libType(t)} : découpage en groupes à choisir pour ${promotions.filter((p) => !decoupagesDe(p.nom, t.type).some((x) => x.nom === t.dec?.[p.nom])).map((p) => p.nom).join(', ')} (entête). Bloque l'export vers Hyperplanning.`, ent: 'types'}));
         if (nonConfirmees.size) alertes.push({niv: 'bloquant', txt: `${pluriel(nonConfirmees.size, 'saisie non enregistrée', 'saisies non enregistrées')} : renvoi à la reconnexion.`, cle: [...nonConfirmees][0]});
+        // séances à pourvoir (3.5.11) : enseignant à trouver, bloquent l'export
+        const np = seances(([s, e]) => Number(e) === POURVOIR && !h.has(s));
+        if (np) alertes.push({niv: 'bloquant', txt: `${pluriel(np, 'séance', 'séances')} à pourvoir${N}: enseignant à trouver. Bloque l'export vers Hyperplanning.`, cle: Object.keys(v).find((c) => v[c] && Number(c.split('|')[1]) === POURVOIR)});
         conflits.forEach((c, cle) => alertes.push({niv: 'bloquant', txt: `${position(cle)}${N}: ${c.par || "quelqu'un"} a enregistré ${affiche(c.n) || 'vide'} avant vous ; votre valeur (${affiche(v[cle]) || 'vide'}) n'est pas enregistrée.`, cle}));
         const nh = seances(([s]) => h.has(s));
         if (nh) alertes.push({niv: 'bloquant', txt: `${pluriel(nh, 'séance', 'séances')} sur des semaines où une promotion du module n'a pas cours (lignes grisées)${N}: à replacer sur d'autres semaines.`, semaines: [...new Set(Object.keys(v).filter((c) => v[c] && h.has(c.split('|')[0])).map((c) => c.split('|')[0]))]});
@@ -1380,7 +1393,7 @@
             const salleCommune = salles.length === 1 ? salles[0] : null;
             $('cel-pos').textContent = cles.length > 1
                 ? `${cles.length} cases sélectionnées · ${pluriel(pleines.reduce((a, c) => a + v[c], 0), 'séance', 'séances')}`
-                : (() => { const [ss, ee] = cles[0].split('|'); const e = ensDe(Number(ee)); return `${ss} · ${e ? (e.id === SANS ? 'Sans enseignant' : e.nom) : '?'}`; })();
+                : (() => { const [ss, ee] = cles[0].split('|'); const e = ensDe(Number(ee)); return `${ss} · ${e ? e.nom : '?'}`; })();
             $('cel-salle').innerHTML = (salleCommune === null ? '<option value="__plusieurs" selected disabled>plusieurs salles</option>' : '')
                 + `<option value="" ${salleCommune === '' ? 'selected' : ''}>${defauts.length === 1 ? 'par défaut : ' + esc(defauts[0]) : 'par défaut de chaque colonne'}</option>`
                 + SALLES.filter((x) => !(defauts.length === 1 && x === defauts[0])).map((x) => `<option ${x === salleCommune ? 'selected' : ''}>${x}</option>`).join('');
