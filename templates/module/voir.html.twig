@@ -1,34 +1,121 @@
 {% extends 'base.html.twig' %}
 
+{% macro nombre(x) %}{{ x == x|round ? x|number_format(0, ',', '') : x|number_format(1, ',', '') }}{% endmacro %}
+{% from _self import nombre %}
+
 {% block title %}{{ module.code }} — {{ module.nomUsuel }} — La planif{% endblock %}
 
+{% block stylesheets %}<link rel="stylesheet" href="{{ asset('css/module.css') }}">{% endblock %}
+
 {% block body %}
-<main class="page">
-    <p><a href="{{ path('modules') }}">← Modules</a></p>
-    <h1>{{ module.code }} — {{ module.nomUsuel }}</h1>
-    <p class="discret">Nom officiel&nbsp;: {{ module.nomOfficiel }} · nom emploi du temps&nbsp;: {{ module.nomEmploiDuTemps }}</p>
-    {% if lecture %}<p class="message attention" role="status">ⓘ Lecture seule&nbsp;: {{ lecture }}.</p>{% endif %}
-    <p class="message attention">L'entête et la grille de saisie arrivent à l'étape suivante de l'itération&nbsp;1. En attendant, voici le résumé du module.</p>
+<main class="md" id="md">
+    <header class="md-barre">
+        <div class="md-l1">
+            <a class="md-retour" href="{{ path('modules') }}" title="Retour à la liste des modules">← Modules</a>
+            <h1>{{ module.code }} — {{ module.nomUsuel }}</h1>
+            {% for p in module.promotions %}<span class="md-badge">{{ p.nomCourt }}</span>{% endfor %}
+            {% if lecture %}<span class="pastille info" title="Lecture seule&nbsp;: {{ lecture }}">ⓘ lecture seule</span><span class="sr">&nbsp;: {{ lecture }}</span>{% endif %}
+        </div>
+        <div class="md-l2">
+            <span class="md-libelle" title="Heures étudiant planifiées face à la maquette, sur l'élément {{ g.maquette.element }}, tous modules confondus">Maquette {{ g.maquette.element }} (h étudiant{% if g.maquette.modules|length > 1 %}, {{ g.maquette.modules|length }} modules{% endif %})</span>
+            {% for l in g.maquette.lignes %}
+                {% set t = l.nature ~ ' ' ~ nombre(l.planifie) ~ ' / ' ~ nombre(l.maquette) ~ ' h' %}
+                {% if l.reste == 0 %}<span class="pastille succes">✓ {{ t }}</span>
+                {% elseif l.reste > 0 %}<span class="pastille neutre">{{ t }} · reste {{ nombre(l.reste) }} h</span>
+                {% else %}<span class="pastille attention">⚠ {{ t }} · +{{ nombre(-l.reste) }} h</span>{% endif %}
+            {% endfor %}
+        </div>
+    </header>
 
-    <h2>Promotions</h2>
-    <p>{% for p in module.promotions %}{{ p.nomCourt }} <span class="discret">({{ p.etat.value }})</span>{{ not loop.last ? ', ' }}{% endfor %}</p>
+    <p class="message attention md-etape">La saisie (cases, détail, sélection, clic droit) arrive à l'étape suivante de l'itération&nbsp;1&nbsp;: cette version affiche le module en lecture.</p>
 
-    <h2>Types de séance</h2>
-    <table class="tableau">
-        <thead><tr><th scope="col">Type</th><th scope="col">Découpage par promotion</th><th scope="col">Groupes</th><th scope="col">Salle par défaut</th></tr></thead>
-        <tbody>
-        {% for t in module.typesSeance %}
-            <tr>
-                <td>{{ t.libelle }}</td>
-                <td>{% for p in module.promotions %}{{ p.nomCourt }}&nbsp;: {{ t.decoupagePour(p) ? t.decoupagePour(p).nom : '—' }}{{ not loop.last ? ' · ' }}{% endfor %}</td>
-                <td>{{ t.nombreGroupes ?? '—' }}{% if module.promotions|length > 1 %} <span class="discret">({{ t.reunirPromotions ? 'réunies' : 'additionnés' }})</span>{% endif %}</td>
-                <td>{{ t.salleParDefaut.nom }}</td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
+    <details class="md-entete">
+        <summary><strong>Entête</strong> <span class="discret">{{ module.promotions|map(p => p.nomCourt)|join(', ') }}{% for t in g.types %} · {{ t.libelle }}{% endfor %}</span></summary>
+        <div class="md-entete-corps">
+            <section>
+                <h2>Identité</h2>
+                <dl>
+                    <dt>Nom officiel</dt><dd>{{ module.nomOfficiel }}</dd>
+                    <dt>Nom usuel</dt><dd>{{ module.nomUsuel }}</dd>
+                    <dt>Nom emploi du temps</dt><dd>{{ module.nomEmploiDuTemps }}</dd>
+                    <dt>Formation porteuse</dt><dd>{{ module.formationPorteuse.nom }}</dd>
+                    <dt>Pôle</dt><dd>{{ module.pole ? module.pole.nom : '—' }}</dd>
+                </dl>
+                <table class="tableau">
+                    <caption class="discret">Éléments de maquette et code Apogée saisi</caption>
+                    <thead><tr><th scope="col">Maquette</th><th scope="col">Élément</th><th scope="col">Code Apogée</th></tr></thead>
+                    <tbody>{% for me in module.elements %}<tr><td>{{ me.element.maquette }}</td><td>{{ me.element.code }} {{ me.element.libelle }}</td><td><code>{{ me.codeApogee }}</code></td></tr>{% endfor %}</tbody>
+                </table>
+            </section>
+            <section>
+                <h2>Types de séance</h2>
+                <table class="tableau">
+                    <thead><tr><th scope="col">Type</th>{% for p in module.promotions %}<th scope="col">{{ p.nomCourt }}</th>{% endfor %}<th scope="col">Groupes</th><th scope="col">Salle par défaut</th></tr></thead>
+                    <tbody>
+                    {% for t in g.types %}
+                        <tr>
+                            <th scope="row">{{ t.libelle }}</th>
+                            {% for p in module.promotions %}<td>{{ t.decoupagePour(p) ? t.decoupagePour(p).nom ~ ' · ' ~ t.decoupagePour(p).groupes|length ~ ' gr.' : '⛔ à choisir' }}</td>{% endfor %}
+                            <td>{{ t.nombreGroupes ?? '—' }}{% if module.promotions|length > 1 %} <span class="discret">{{ t.reunirPromotions ? 'réunies' : 'additionnés' }}</span>{% endif %}</td>
+                            <td>{{ t.salleParDefaut.nom }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+            <section>
+                <h2>Enseignants</h2>
+                <ol class="md-ens">{% for e in module.enseignants %}<li>{{ e.estSansEnseignant ? 'Sans enseignant' : e.personne.nomComplet }} <span class="discret">— {{ e.typesAssures|map(t => t.libelle)|join(', ') }}</span></li>{% endfor %}</ol>
+            </section>
+        </div>
+    </details>
 
-    <h2>Enseignants</h2>
-    <ul>{% for e in module.enseignants %}<li>{{ e.nomCourt }} <span class="discret">— {% for t in e.typesAssures %}{{ t.libelle }}{{ not loop.last ? ', ' }}{% endfor %}</span></li>{% endfor %}</ul>
+    <div class="md-boite">
+        <table class="md-grille">
+            <caption class="sr">Séances par semaine, enseignant et type de séance</caption>
+            <thead>
+                <tr>
+                    <th scope="col" rowspan="2" class="md-sem">Semaine</th>
+                    {% for x in g.enTete %}<th scope="colgroup" colspan="{{ x.n }}" class="md-ens md-bloc{{ x.e.estSansEnseignant ? ' sans' }}" title="{{ x.e.estSansEnseignant ? 'Séances en autonomie' : x.e.personne.nomComplet }}">{{ x.e.nomCourt }}</th>{% endfor %}
+                    <th scope="colgroup" colspan="{{ g.types|length }}" class="md-calc md-bloc">Séances par groupe</th>
+                    <th scope="col" rowspan="2" class="md-rem md-bloc">Remarques</th>
+                </tr>
+                <tr>
+                    {% for c in g.colonnes %}<th scope="col" class="md-type{{ loop.first or c.e != g.colonnes[loop.index0 - 1].e ? ' md-bloc' }}">{{ c.t.libelle }}</th>{% endfor %}
+                    {% for t in g.types %}<th scope="col" class="md-calc{{ loop.first ? ' md-bloc' }}">{{ t.libelle }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+            {% for s in g.semaines %}
+                {% if s.etat == 'vacances' %}
+                    <tr class="md-vac"><th scope="row" class="md-sem">{{ s.numero }}</th><td colspan="{{ g.colonnes|length + g.types|length + 1 }}">{{ s.note }}</td></tr>
+                {% else %}
+                    <tr class="{{ s.etat == 'grisee' ? 'md-grisee' }}">
+                        <th scope="row" class="md-sem"><span class="md-s">{{ s.numero }}</span> <span class="md-date">{{ s.lundi|date('d/m') }}</span>{% if s.note %}<span class="md-note">{{ s.etat == 'grisee' ? '🔒 ' }}{{ s.note }}</span>{% endif %}</th>
+                        {% for c in s.cases %}
+                            {% set col = g.colonnes[loop.index0] %}
+                            <td class="md-case{{ loop.first or col.e != g.colonnes[loop.index0 - 1].e ? ' md-bloc' }}{{ c and c.nombre != c.nombre|round ? ' md-nonentier' }}"{% if c and c.salle %} title="Salle&nbsp;: {{ c.salle.nom }}"{% endif %}>{% if c and c.nombre %}{{ nombre(c.nombre) }}{% if c.evaluation %}<span class="md-i" title="Évaluation">É</span>{% endif %}{% if c.salle %}<span class="md-salle" aria-label="salle {{ c.salle.nom }}"></span>{% endif %}{% endif %}</td>
+                        {% endfor %}
+                        {% for t in g.types %}
+                            {% set n = s.parGroupe[t.id] %}
+                            <td class="md-calc{{ loop.first ? ' md-bloc' }}{{ n is not null and n != n|round ? ' md-alerte' }}"{% if n is not null and n != n|round %} title="Nombre non entier de séances par groupe"{% endif %}>{% if n is not null %}{{ n != n|round ? '⚠ ' }}{{ nombre(n) }}{% endif %}</td>
+                        {% endfor %}
+                        <td class="md-rem md-bloc">{% if s.etat == 'grisee' and s.aReplacer %}⚠ {{ nombre(s.aReplacer) }} à replacer{% elseif s.remarques %}{{ s.remarques.remarquePlanification }}{% if s.remarques.remarquePedagogique %} <span class="discret">{{ s.remarques.remarquePedagogique }}</span>{% endif %}{% endif %}</td>
+                    </tr>
+                {% endif %}
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th scope="row" class="md-sem">Total</th>
+                    {% for n in g.totalColonnes %}<td class="md-case{{ loop.first or g.colonnes[loop.index0].e != g.colonnes[loop.index0 - 1].e ? ' md-bloc' }}">{{ n ? nombre(n) }}</td>{% endfor %}
+                    {% for t in g.types %}<td class="md-calc{{ loop.first ? ' md-bloc' }}">{{ g.parGroupeTotal[t.id] is defined ? nombre(g.parGroupeTotal[t.id]) }}</td>{% endfor %}
+                    <td class="md-rem md-bloc"></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <p class="md-legende discret">Chiffre&nbsp;: nombre de séances de la semaine · É&nbsp;: évaluation · coin&nbsp;: salle différente de la salle par défaut · ⚠&nbsp;: nombre non entier de séances par groupe · bande hachurée&nbsp;: semaine sans cours · 🔒 ligne grisée&nbsp;: une promotion du module n'a pas cours.</p>
 </main>
 {% endblock %}

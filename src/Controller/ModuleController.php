@@ -6,6 +6,7 @@ use App\Entity\Annee;
 use App\Entity\Module;
 use App\Entity\Personne;
 use App\Service\FiltresListe;
+use App\Service\GrilleModule;
 use App\Service\ListeModules;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -64,14 +65,18 @@ class ModuleController extends AbstractController
         return new JsonResponse(['ok' => true]);
     }
 
-    /** Écran d'un module : pour l'instant un résumé en lecture ; l'entête et la grille arrivent à l'étape suivante. */
+    /** Écran d'un module (UC-4) : entête et grille, en lecture pour l'instant ; la saisie arrive à l'étape suivante. */
     #[Route('/modules/{id}', name: 'module', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function voir(#[MapEntity] Module $module, ListeModules $liste): Response
+    public function voir(#[MapEntity] Module $module, ListeModules $liste, GrilleModule $grille): Response
     {
         /** @var Personne $moi */
         $moi = $this->getUser();
 
-        return $this->render('module/voir.html.twig', ['module' => $module, 'lecture' => $liste->lectureSeule($module, $moi)]);
+        return $this->render('module/voir.html.twig', [
+            'module' => $module,
+            'lecture' => $liste->lectureSeule($module, $moi),
+            'g' => $grille->construire($module),
+        ]);
     }
 
     private function annee(EntityManagerInterface $em): Annee

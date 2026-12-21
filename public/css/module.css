@@ -1,0 +1,46 @@
+/* Écran d'un module (UC-4), repris du wireframe de l'analyse. Couleurs : variables --pl-* de la charte. */
+.md { padding: var(--pl-espace-3) var(--pl-espace-4); }
+.md-barre { background: var(--pl-surface); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); overflow: hidden; }
+.md-l1 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pl-espace-2) var(--pl-espace-3); padding: var(--pl-espace-2) var(--pl-espace-3); background: var(--pl-marque); color: var(--pl-marque-texte); }
+.md-l1 h1 { margin: 0; font-size: var(--pl-police-taille-xl); }
+.md-retour { color: var(--pl-marque-texte); }
+.md-badge { font-size: 12px; border: 1px solid var(--pl-marque-texte); border-radius: var(--pl-rayon-pastille); padding: 0 8px; }
+.md-l2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: var(--pl-espace-2) var(--pl-espace-3); }
+.md-libelle { font-weight: 600; font-size: 13px; margin-right: 4px; }
+.md-etape { margin: var(--pl-espace-3) 0; }
+
+.md-entete { margin: var(--pl-espace-3) 0; background: var(--pl-surface); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); }
+.md-entete > summary { cursor: pointer; padding: var(--pl-espace-2) var(--pl-espace-3); }
+.md-entete-corps { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: var(--pl-espace-4); padding: 0 var(--pl-espace-3) var(--pl-espace-3); }
+.md-entete h2 { font-size: var(--pl-police-taille-m); margin: var(--pl-espace-2) 0; }
+.md-entete dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 var(--pl-espace-2); font-size: 13px; }
+.md-entete dt { font-weight: 600; color: var(--pl-texte-2); }
+.md-entete dd { margin: 0; }
+.md-entete .tableau thead th { background: var(--pl-fond-entete); color: var(--pl-texte-entete); }
+.md-ens { margin: 0; padding-left: 20px; font-size: 13px; }
+
+.md-boite { overflow: auto; max-height: calc(100vh - 220px); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); background: var(--pl-surface); }
+.md-grille { border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; margin: 0 auto; }
+.md-grille th, .md-grille td { border-right: 1px solid var(--pl-trait-fin); border-bottom: 1px solid var(--pl-trait-fin); height: 28px; padding: 0 6px; background: var(--pl-surface); }
+.md-grille thead th { position: sticky; top: 0; z-index: 3; background: var(--pl-fond-entete); color: var(--pl-texte-entete); font-weight: 600; white-space: nowrap; padding: 4px 6px; }
+.md-grille thead tr:first-child th { background: var(--pl-marque); color: var(--pl-marque-texte); }
+.md-grille thead tr:nth-child(2) th { top: 30px; font-weight: 400; }
+.md-grille thead tr:last-child th, .md-grille thead th[rowspan] { border-bottom: 2px solid var(--pl-trait-bloc); }
+.md-grille .md-ens.sans { font-style: italic; }
+.md-grille .md-bloc { border-left: 2px solid var(--pl-trait-bloc); }
+.md-sem { position: sticky; left: 0; z-index: 2; min-width: 96px; text-align: left; white-space: nowrap; background: var(--pl-fond-entete) !important; font-weight: 400; }
+.md-grille thead .md-sem { z-index: 5; }
+.md-date { font-size: 11px; color: var(--pl-texte-2); }
+.md-note { display: block; font-size: 11px; color: var(--pl-texte-2); }
+.md-case { min-width: 48px; text-align: center; position: relative; }
+.md-grille td.md-nonentier { background: var(--pl-bloquant-fond); }
+.md-i { font-size: 10px; font-weight: 700; margin-left: 3px; color: var(--pl-accent); }
+.md-salle { position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 7px 7px 0; border-color: transparent var(--pl-accent) transparent transparent; }
+.md-calc { background: var(--pl-fond-calcule) !important; text-align: center; min-width: 48px; }
+.md-grille td.md-alerte { background: var(--pl-attention-fond) !important; color: var(--pl-attention); font-weight: 700; }
+.md-rem { min-width: 180px; max-width: 280px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-vac th, .md-vac td { height: 20px; font-size: 12px; color: var(--pl-texte-2); background: repeating-linear-gradient(135deg, var(--pl-fond-page) 0 6px, var(--pl-trait-fin) 6px 7px) !important; }
+.md-grisee th, .md-grisee td { background: var(--pl-fond-lecture-seule) !important; color: var(--pl-texte-lecture-seule); font-style: italic; }
+.md-grille tfoot th, .md-grille tfoot td { background: var(--pl-fond-entete) !important; font-weight: 600; border-top: 2px solid var(--pl-trait-bloc); }
+.md-legende { font-size: 12px; margin-top: var(--pl-espace-2); }
+.md-grille thead tr:first-child th.md-sem, .md-grille thead tr:first-child th.md-calc, .md-grille thead tr:first-child th.md-rem { background: var(--pl-fond-entete) !important; color: var(--pl-texte-entete); }
