@@ -2,7 +2,9 @@
 
 namespace App\Service;
 
+use App\Entity\Annee;
 use App\Entity\Personne;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -11,8 +13,8 @@ use Symfony\Component\Routing\RouterInterface;
  * les écrans des itérations suivantes s'ajoutent d'eux-mêmes en déclarant leur route.
  *
  * Ordre : les entrées de l'enseignant d'abord (mêmes positions pour tous), puis celles du responsable
- * dans l'ordre de l'année. Tant que le modèle des droits (0.3.1, itération 2) n'est pas en place,
- * « responsable » vaut « administrateur ».
+ * dans l'ordre de l'année. « Responsable » : qui a la modification en planification sur au moins
+ * une formation, ou au-dessus (service Droits).
  */
 final class MenuPrincipal
 {
@@ -31,13 +33,15 @@ final class MenuPrincipal
     /** route de la page → entrée courante */
     private const COURANT = ['modules' => 'modules', 'module' => 'modules'];
 
-    public function __construct(private readonly RouterInterface $router)
+    public function __construct(private readonly RouterInterface $router, private readonly Droits $droits, private readonly EntityManagerInterface $em)
     {
     }
 
-    public static function estResponsable(Personne $p): bool
+    public function estResponsable(Personne $p): bool
     {
-        return $p->isAdministrateur();
+        $annee = $this->em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]);
+
+        return $annee ? $this->droits->modifieUneFormation($p, $annee) : $p->isAdministrateur();
     }
 
     /**
@@ -46,7 +50,7 @@ final class MenuPrincipal
     public function entrees(Personne $p, ?string $route): array
     {
         $courant = self::COURANT[$route] ?? $route;
-        $resp = self::estResponsable($p);
+        $resp = $this->estResponsable($p);
         $menu = [];
         foreach (self::ENTREES as [$id, $libelle, $nomRoute, $pourResp, $sous]) {
             if ($pourResp && !$resp) {
@@ -71,13 +75,13 @@ final class MenuPrincipal
     /** « La planif » : tableau de bord des problèmes à gérer (0.2.7) pour un responsable, liste des modules sinon. */
     public function accueil(Personne $p): string
     {
-        return $this->router->generate(self::estResponsable($p) && $this->existe('tableau_de_bord') ? 'tableau_de_bord' : 'modules');
+        return $this->router->generate($this->estResponsable($p) && $this->existe('tableau_de_bord') ? 'tableau_de_bord' : 'modules');
     }
 
     /** Lien de la pastille d'année : « Changer d'année », pour qui peut la changer, quand l'écran existe. */
     public function changerAnnee(Personne $p): ?string
     {
-        return self::estResponsable($p) && $this->existe('annee') ? $this->router->generate('annee') : null;
+        return $this->estResponsable($p) && $this->existe('annee') ? $this->router->generate('annee') : null;
     }
 
     public function aide(): ?string

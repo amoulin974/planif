@@ -12,7 +12,7 @@
             <label for="login">Se connecter en tant que</label>
             <select id="login" name="login" required>
                 {% for p in personnes %}
-                    <option value="{{ p.loginCas }}">{{ p.nomComplet }}{{ p.administrateur ? ' (responsable de département)' : '' }}</option>
+                    <option value="{{ p.loginCas }}">{{ p.nomComplet }}{% if roles[p.loginCas] is defined %} ({{ roles[p.loginCas] }}){% endif %}</option>
                 {% endfor %}
             </select>
             <button type="submit" class="bouton bouton-principal">Se connecter</button>

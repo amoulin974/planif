@@ -15,7 +15,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 /**
  * Données de la liste des modules (UC-34 ; 3.1.1, 3.1.3) : une ligne par module de l'année,
  * avec ce qu'il faut pour filtrer, trier et regrouper dans le navigateur.
- * Les droits (lecture seule et sa raison) sont calculés ici, côté serveur (NF1).
+ * Les droits (modules visibles, lecture seule et sa raison) sont calculés ici, côté serveur (NF1), par le service Droits.
  */
 class ListeModules
 {
@@ -23,6 +23,7 @@ class ListeModules
         private readonly EntityManagerInterface $em,
         private readonly UrlGeneratorInterface $urls,
         private readonly HeuresMaquette $heures,
+        private readonly Droits $droits,
     ) {
     }
 
@@ -43,6 +44,10 @@ class ListeModules
 
         $lignes = [];
         foreach ($modules as $m) {
+            // seulement ce que la personne peut voir : ses droits et ses modules (0.2.2, NF1)
+            if (!$this->droits->peutLire($moi, $m)) {
+                continue;
+            }
             $el = $m->getElementPrincipal();
             $parcours = array_values(array_unique(array_map(static fn (Promotion $p) => $p->getParcours() ?? 'commun', $m->getPromotions()->getValues())));
             $lignes[] = [
@@ -68,7 +73,11 @@ class ListeModules
         return $lignes;
     }
 
-    /** Raison de la lecture seule, ou '' si la personne peut modifier la planification du module */
+    /**
+     * Raison de la lecture seule, ou '' si la personne peut modifier la planification du module.
+     * Verrouillée (1.2.9) : pour tout le monde ; fermée (1.2.8) : pour les enseignants seulement,
+     * qui a la modification en planification sur le module ou au-dessus garde la main (0.1.1).
+     */
     public function lectureSeule(Module $m, Personne $moi): string
     {
         foreach ($m->getPromotions() as $p) {
@@ -76,7 +85,7 @@ class ListeModules
                 return 'planification de ' . $p->getNomCourt() . ' verrouillée';
             }
         }
-        if ($moi->isAdministrateur()) {
+        if ($this->droits->modificationDonnee($moi, $m)) {
             return '';
         }
         foreach ($m->getPromotions() as $p) {

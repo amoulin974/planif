@@ -11,6 +11,10 @@ class Departement
     #[ORM\Id, ORM\GeneratedValue, ORM\Column]
     private ?int $id = null;
 
+    /** Responsable désigné (0.3.8) : rôle de contact, affiché à qui n'a pas encore accès ; ne donne aucun droit. */
+    #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'SET NULL')]
+    private ?Personne $responsable = null;
+
     public function __construct(
         #[ORM\ManyToOne, ORM\JoinColumn(nullable: false)]
         private Composante $composante,
@@ -22,4 +26,6 @@ class Departement
     public function getId(): ?int { return $this->id; }
     public function getComposante(): Composante { return $this->composante; }
     public function getNom(): string { return $this->nom; }
+    public function getResponsable(): ?Personne { return $this->responsable; }
+    public function setResponsable(?Personne $p): static { $this->responsable = $p; return $this; }
 }

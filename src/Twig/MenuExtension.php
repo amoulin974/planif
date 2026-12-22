@@ -34,7 +34,7 @@ final class MenuExtension extends AbstractExtension
         return [
             'entrees' => $this->menu->entrees($p, $route),
             'accueil' => $this->menu->accueil($p),
-            'responsable' => MenuPrincipal::estResponsable($p),
+            'responsable' => $this->menu->estResponsable($p),
             'annee' => $annee?->getCode(),
             'changer_annee' => $this->menu->changerAnnee($p),
             'aide' => $this->menu->aide(),

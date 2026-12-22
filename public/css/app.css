@@ -36,3 +36,15 @@ select, input { font: inherit; min-height: var(--pl-champ-hauteur); }
 .pastille.bloquant { color: var(--pl-bloquant); background: var(--pl-bloquant-fond); border-color: var(--pl-bloquant-bord); }
 .pastille.info { color: var(--pl-info); background: var(--pl-info-fond); border-color: var(--pl-info-bord); }
 .pastille.neutre { color: var(--pl-texte-2); background: var(--pl-fond-calcule); border-color: var(--pl-trait-fin); font-weight: 400; }
+
+/* page seule « pas encore accès » (0.1.2), reprise du wireframe : barre de marque sans menu, carte centrée */
+.acces-page { max-width: 560px; margin: var(--pl-espace-6) auto; border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); overflow: hidden; background: var(--pl-surface); }
+.acces-barre { height: 44px; display: flex; align-items: center; padding: 0 var(--pl-espace-4); background: var(--pl-marque); color: var(--pl-marque-texte); font-weight: var(--pl-police-graisse-forte); font-size: var(--pl-police-taille-l); }
+.acces { padding: var(--pl-espace-5) var(--pl-espace-5) var(--pl-espace-4); }
+.acces h1 { font-size: var(--pl-police-taille-xl); margin: 0 0 var(--pl-espace-3); }
+.acces code { font-family: var(--pl-police-famille-code); font-size: var(--pl-police-taille-s); color: var(--pl-texte-2); }
+.acces-contact { margin: var(--pl-espace-4) 0; padding: var(--pl-espace-2) var(--pl-espace-3); background: var(--pl-fond-entete); border-radius: var(--pl-rayon-m); }
+.acces-contact p { margin: var(--pl-espace-1) 0; }
+.acces-contact ul { margin: 0 0 var(--pl-espace-1); padding-left: var(--pl-espace-4); }
+.acces-actions { display: flex; flex-wrap: wrap; gap: var(--pl-espace-2); align-items: center; }
+.acces-actions .bouton { display: inline-flex; align-items: center; text-decoration: none; }

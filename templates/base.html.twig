@@ -10,7 +10,7 @@
     {% block stylesheets %}{% endblock %}
 </head>
 <body>
-    {% if app.user %}{% include '_menu.html.twig' %}{% endif %}
+    {% block menu %}{% if app.user %}{% include '_menu.html.twig' %}{% endif %}{% endblock %}
     {% for message in app.flashes('erreur') %}<p class="message bloquant" role="alert">⛔ {{ message }}</p>{% endfor %}
     {% block body %}{% endblock %}
     <script src="{{ asset('js/menu.js') }}"></script>

@@ -19,6 +19,18 @@ Actions : 3.1.1, 3.1.3, 3.4.1 à 3.4.7, 3.5.1 à 3.5.8, 3.5.10, 3.6.1, 3.6.2. C
 | Menu principal (décidé le 22/12/2026) : barre de 44 px construite selon les droits (MenuPrincipal ; seules les entrées dont l'écran existe), volets, page courante, lien d'évitement, bouton « Menu » en fenêtre étroite ; écran d'un module : barre sur fond clair et fil « Modules › R3.01 » ; charte mise à jour | fait (22/12/2026) ; « responsable » = administrateur en attendant le modèle des droits (0.3.1) |
 | Hors itération 1 : « Modifié depuis l'export » (export Hyperplanning), Historique, page d'une promotion (lien depuis les découpages) | — |
 
+## Itération 2 : se connecter et recevoir ses droits
+
+Objectif (analyse) : les droits donnés et calculés, la fiche des droits d'une personne, le message « pas encore accès », le menu principal, la connexion par le CAS. Actions : 0.1.1 à 0.1.3, 0.2.2, 0.2.7, 0.3.1, 0.3.2, 0.3.6, 0.3.8, 1.2.8, 3.5.9, 3.5.11. Cas : UC-1, UC-10.
+
+| Étape | État |
+|---|---|
+| Droits donnés (affectations) et service unique de vérification ; liste et écran d'un module selon les droits ; promotion fermée : seuls les enseignants passent en lecture seule ; menu selon les droits | fait (22/12/2026) |
+| Message « Vous n'avez pas encore accès » (0.1.2), avec les responsables de département | fait (22/12/2026) |
+| Fiche des droits d'une personne (UC-1) et liste des personnes « Gérer les droits » | à faire (maquette de la liste à concevoir dans l'analyse) |
+| Connexion par le CAS (0.1.1), journal des connexions | à faire ; question à poser à la DSI sur l'accès au CAS |
+| Tableau de bord des problèmes à gérer (0.2.7), historique (3.5.9) | à faire, après leurs maquettes |
+
 Choix techniques (18/12/2026) : Symfony + Twig + JavaScript, MariaDB, dépôt public. Saisie à plusieurs par rafraîchissement régulier dans l'itération 1 ; Mercure plus tard si le serveur de production le permet, sans changer l'écran.
 
 Déploiement (21/12/2026) : sur o2switch (hébergement mutualisé), la saisie à plusieurs reste au rafraîchissement toutes les 5 s. Sur le serveur de l'IUT, où toute image Docker est permise, la cible est Docker Compose (application, MariaDB 11.4, hub Mercure `dunglas/mercure`) : PHP publie chaque enregistrement réussi, Mercure prévient les navigateurs, le rafraîchissement reste en secours. Voir `docs/architecture.md`, « Temps réel avec Mercure ».

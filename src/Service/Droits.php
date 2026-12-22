@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Service;
+
+use App\Entity\Affectation;
+use App\Entity\Annee;
+use App\Entity\Composante;
+use App\Entity\Departement;
+use App\Entity\Formation;
+use App\Entity\Module;
+use App\Entity\Personne;
+use App\Enum\DomaineDroit;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Service unique de vérification des droits (0.1.1, 0.3.1 ; NF1) : recalculés par le serveur à chaque requête,
+ * à partir des droits donnés (affectations) et des modules où la personne enseigne.
+ * Les droits descendent l'arborescence : composante › département › formation › pôle › module ;
+ * un module commun relève de sa formation porteuse. Pas de cache des droits effectifs (décidé le 21/12/2026).
+ * L'administrateur (0.3.6) garde tous les droits, pour l'installation et le dépannage.
+ */
+class Droits
+{
+    /** @var array<string, list<Affectation>> affectations actives, par personne, année et domaine, le temps d'une requête */
+    private array $memo = [];
+
+    public function __construct(private readonly EntityManagerInterface $em)
+    {
+    }
+
+    /** @return list<Affectation> */
+    public function affectations(Personne $p, Annee $a, DomaineDroit $d = DomaineDroit::Planification): array
+    {
+        $cle = $p->getId() . '|' . $a->getId() . '|' . $d->value;
+        if (!isset($this->memo[$cle])) {
+            $jour = new \DateTimeImmutable('today');
+            $this->memo[$cle] = array_values(array_filter(
+                $this->em->getRepository(Affectation::class)->findBy(['personne' => $p, 'annee' => $a, 'domaine' => $d]),
+                static fn (Affectation $x) => $x->estActive($jour),
+            ));
+        }
+
+        return $this->memo[$cle];
+    }
+
+    /** Nœuds qui contiennent le module, du plus haut au module lui-même. */
+    public static function noeuds(Module $m): array
+    {
+        $f = $m->getFormationPorteuse();
+
+        return array_values(array_filter([$f->getComposante(), $f->getDepartement(), $f, $m->getPole(), $m]));
+    }
+
+    /** Modification de la planification du module par un droit donné (sans compter les modules où l'on enseigne). */
+    public function modificationDonnee(Personne $p, Module $m): bool
+    {
+        return $p->isAdministrateur() || $this->couvert($p, $m, true);
+    }
+
+    /** Voir le module : un droit donné, en lecture ou en modification, ou y enseigner. */
+    public function peutLire(Personne $p, Module $m): bool
+    {
+        return $p->isAdministrateur() || $m->estEnseignant($p) || $this->couvert($p, $m, false);
+    }
+
+    /** A-t-elle accès à la planif pour l'année (0.1.2) : un droit, un module où elle enseigne, ou administrateur. */
+    public function aUnAcces(Personne $p, Annee $a): bool
+    {
+        if ($p->isAdministrateur() || $this->affectations($p, $a) || $this->affectations($p, $a, DomaineDroit::Financier)) {
+            return true;
+        }
+
+        return (bool) $this->em->createQuery('SELECT COUNT(e) FROM App\Entity\EnseignantModule e JOIN e.module m WHERE e.personne = :p AND m.annee = :a')
+            ->setParameters(['p' => $p, 'a' => $a])->getSingleScalarResult();
+    }
+
+    /** A la modification en planification sur au moins une formation, ou au-dessus : son accueil est le tableau de bord (0.2.7). */
+    public function modifieUneFormation(Personne $p, Annee $a): bool
+    {
+        if ($p->isAdministrateur()) {
+            return true;
+        }
+        foreach ($this->affectations($p, $a) as $x) {
+            $n = $x->getNoeud();
+            if ($x->isModification() && ($n instanceof Composante || $n instanceof Departement || $n instanceof Formation)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function couvert(Personne $p, Module $m, bool $modification): bool
+    {
+        $noeuds = self::noeuds($m);
+        foreach ($this->affectations($p, $m->getAnnee()) as $x) {
+            if ((!$modification || $x->isModification()) && \in_array($x->getNoeud(), $noeuds, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

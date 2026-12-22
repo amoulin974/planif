@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\Annee;
 use App\Entity\Module;
 use App\Entity\Personne;
+use App\Service\Droits;
 use App\Service\FiltresListe;
 use App\Service\EnregistrementModule;
 use App\Service\EtatModule;
@@ -22,7 +23,7 @@ class ModuleController extends AbstractController
 {
     private const PAGE = 'modules';
 
-    public function __construct(private readonly ListeModules $liste)
+    public function __construct(private readonly ListeModules $liste, private readonly Droits $droits)
     {
     }
 
@@ -76,6 +77,9 @@ class ModuleController extends AbstractController
     {
         /** @var Personne $moi */
         $moi = $this->getUser();
+        if (!$this->droits->peutLire($moi, $module)) {
+            throw $this->createAccessDeniedException("Ce module n'est pas dans vos droits.");
+        }
         $etat->marquerPresence($module, $moi, null);
 
         return $this->render('module/voir.html.twig', [
@@ -155,9 +159,12 @@ class ModuleController extends AbstractController
         if (!$this->isCsrfTokenValid('module', (string) $request->headers->get('X-Jeton'))) {
             return new JsonResponse(['erreur' => 'Session expirée : rechargez la page.'], 403);
         }
+        /** @var Personne $moi */
+        $moi = $this->getUser();
+        if (!$this->droits->peutLire($moi, $module)) {
+            return new JsonResponse(['erreur' => "Ce module n'est pas dans vos droits."], 403);
+        }
         if ($modifier) {
-            /** @var Personne $moi */
-            $moi = $this->getUser();
             $lecture = $this->liste->lectureSeule($module, $moi);
             if ($lecture) {
                 return new JsonResponse(['erreur' => 'Lecture seule : ' . $lecture . '.'], 403);

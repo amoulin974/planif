@@ -2,6 +2,7 @@
 
 namespace App\Command;
 
+use App\Entity\Affectation;
 use App\Entity\Annee;
 use App\Entity\CaseSeance;
 use App\Entity\Composante;
@@ -20,6 +21,7 @@ use App\Entity\SemaineModule;
 use App\Entity\SemainePromotion;
 use App\Entity\TypeSalle;
 use App\Entity\TypeSeance;
+use App\Enum\DomaineDroit;
 use App\Enum\EtatPromotion;
 use App\Enum\NatureElement;
 use App\Enum\NatureSeance;
@@ -114,10 +116,25 @@ class DonneesDemoCommand extends Command
             ['adurand', 'Alexandra', 'Durand'], ['bmartin', 'Bertrand', 'Martin'], ['cpetit', 'Camille', 'Petit'],
             ['dleroy', 'Damien', 'Leroy'], ['emoreau', 'Élise', 'Moreau'], ['fgarnier', 'Fabien', 'Garnier'],
             ['groux', 'Gaëlle', 'Roux'], ['hfournier', 'Hugo', 'Fournier'], ['ilambert', 'Inès', 'Lambert'],
+            ['jnoel', 'Jeanne', 'Noël'],
         ] as [$login, $prenom, $nom]) {
             $em->persist($pers[$login] = (new Personne($login, $prenom, $nom))->setCourriel("$login@exemple.fr"));
         }
         $pers['ilambert']->setAdministrateur(true);
+
+        // ---------- droits donnés (0.3.1, 0.3.2) ----------
+        // Damien Leroy, responsable du département (contact, 0.3.8) : modification de toute la planification du département ;
+        // Fabien Garnier, responsable du pôle Données : modification du pôle ; Élise Moreau, de la direction : lecture de toute la composante ;
+        // les autres enseignants du département consultent tout le département ; Jeanne Noël n'a encore rien (0.1.2).
+        $info->setResponsable($pers['dleroy']);
+        $planif = DomaineDroit::Planification;
+        $debut = new \DateTimeImmutable('2026-08-01');
+        $em->persist(new Affectation($pers['dleroy'], $annee, $planif, $info, true, $pers['ilambert'], $debut));
+        $em->persist(new Affectation($pers['fgarnier'], $annee, $planif, $poles['Données'], true, $pers['dleroy'], $debut));
+        $em->persist(new Affectation($pers['emoreau'], $annee, $planif, $iut, false, $pers['dleroy'], $debut));
+        foreach (['adurand', 'bmartin', 'cpetit', 'groux', 'hfournier'] as $login) {
+            $em->persist(new Affectation($pers[$login], $annee, $planif, $info, false, $pers['dleroy'], $debut));
+        }
 
         // ---------- promotions : calendrier de septembre à janvier ----------
         $lundis = [];

@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Pas encore accès — La planif{% endblock %}
+
+{# Page seule (UC-10, variante ; 0.1.2), reprise du wireframe /wireframes/acces de l'analyse : pas de menu, rien d'autre que le message. #}
+{% block menu %}{% endblock %}
+
+{% block body %}
+<main class="acces-page">
+    <div class="acces-barre">La planif</div>
+    <section class="acces" aria-labelledby="acces-titre">
+        <h1 id="acces-titre">Vous n'avez pas encore accès à la planif</h1>
+        <p>Votre identifiant <code>{{ app.user.loginCas }}</code> est reconnu, mais aucun droit ni aucun module ne vous est attribué{% if annee %} pour {{ annee.code }}{% endif %}.</p>
+        <div class="acces-contact">
+        {% if departements %}
+            <p><strong>Pour obtenir un accès, adressez-vous au responsable de votre département</strong> :</p>
+            <ul>
+            {% for d in departements %}
+                {% set r = d.responsable %}
+                <li>{{ d.nom }} : {{ r.nomComplet }}{% if r.courriel %}, <a href="mailto:{{ r.courriel }}?subject={{ ('Accès à la planif — identifiant ' ~ app.user.loginCas)|url_encode }}">{{ r.courriel }}</a>{% endif %}</li>
+            {% endfor %}
+            </ul>
+            <p class="discret">L'objet du message est déjà rempli avec votre identifiant.</p>
+        {% else %}
+            <p><strong>Pour obtenir un accès, adressez-vous au responsable de votre département.</strong></p>
+        {% endif %}
+        </div>
+        <div class="acces-actions">
+            <a class="bouton bouton-principal" href="{{ path('accueil') }}">Réessayer</a>
+            <a class="bouton" href="{{ path('deconnexion') }}">Se déconnecter</a>
+            <span class="discret">« Réessayer » suffit si un accès vient de vous être donné.</span>
+        </div>
+    </section>
+</main>
+{% endblock %}
