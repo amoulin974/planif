@@ -1,7 +1,7 @@
 /* Menu principal (repris de public/css/wireframe-menu.css du dépôt analysePlanif) : barre d'application de 44 px, charte « Barre d'application et menus ». */
 .mp-evitement { position: absolute; left: -9999px; top: auto; }
 .mp-evitement:focus { left: var(--pl-espace-4); z-index: 50; padding: var(--pl-espace-2) var(--pl-espace-3); background: var(--pl-surface); color: var(--pl-accent); border-radius: var(--pl-rayon-s); box-shadow: var(--pl-focus-anneau); }
-.mp { position: relative; z-index: 30; display: flex; align-items: stretch; gap: var(--pl-espace-1); height: 44px; padding: 0 var(--pl-espace-3);
+.mp { position: relative; z-index: 35; /* au-dessus de la barre collante du module (30) */ display: flex; align-items: stretch; gap: var(--pl-espace-1); height: 44px; padding: 0 var(--pl-espace-3);
     background: var(--pl-marque); color: var(--pl-marque-texte); font-size: var(--pl-police-taille-m); }
 .mp a, .mp button { color: inherit; font: inherit; }
 .mp :focus-visible { outline: none; box-shadow: var(--pl-focus-anneau); }

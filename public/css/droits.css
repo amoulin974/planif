@@ -1,0 +1,67 @@
+/* Fiche des droits d'une personne (UC-1), reprise de public/css/wireframe-personne.css du dépôt analysePlanif.
+   Variables --pl-* de la charte ; tailles 12, 13, 14, 16, 20 px ; espacements 4, 8, 12, 16, 24 px. */
+
+/* avatar d'identité : neutre (la couleur de présence est réservée aux personnes présentes) */
+.pe-avatar { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--pl-fond-entete); color: var(--pl-texte-entete); font-weight: 600; font-size: var(--pl-police-taille-xs); }
+
+.pe-corps { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--pl-espace-4); margin-top: var(--pl-espace-3); align-items: start; }
+@media (max-width: 1100px) { .pe-corps { grid-template-columns: 1fr; } }
+.pe-droits { background: var(--pl-surface); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); }
+.pe-plus-tard { align-self: center; margin-left: var(--pl-espace-2); font-size: var(--pl-police-taille-xs); }
+.pe-plus-tard.pe-signale { color: var(--pl-texte); font-weight: 600; }
+.pm-onglets [role=tab][aria-disabled=true] { color: var(--pl-texte-lecture-seule); cursor: not-allowed; }
+.pe-panneau { padding: var(--pl-espace-2) var(--pl-espace-3) 0; }
+.pe-acteur { margin: 0 0 var(--pl-espace-2); font-size: var(--pl-police-taille-s); }
+.pe-outils { display: flex; flex-wrap: wrap; gap: var(--pl-espace-2); align-items: center; margin-bottom: var(--pl-espace-2); }
+.pe-cherche input { min-height: var(--pl-champ-hauteur); min-width: 280px; padding: 0 var(--pl-espace-2); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); font: inherit; }
+.pe-cherche input:focus-visible { outline: none; box-shadow: var(--pl-focus-anneau); }
+.pe-regle { font-size: var(--pl-police-taille-xs); margin-left: auto; }
+.pe-regle summary { cursor: pointer; color: var(--pl-texte-2); min-height: var(--pl-champ-hauteur-compacte); display: flex; align-items: center; }
+.pe-regle p { max-width: 520px; margin: var(--pl-espace-1) 0; }
+
+/* arbre : listes imbriquées, colonnes de cases de largeur fixe */
+.pe-arbre { border: 1px solid var(--pl-trait-fin); border-radius: var(--pl-rayon-m); max-height: calc(100vh - 380px); min-height: 200px; overflow: auto; }
+.pe-niv { list-style: none; margin: 0; padding: 0; }
+.pe-ligne { display: grid; grid-template-columns: minmax(0, 1fr) 128px 128px; align-items: center; min-height: var(--pl-champ-hauteur); font-size: var(--pl-police-taille-s); border-bottom: 1px solid var(--pl-trait-fin); }
+.pe-ligne:not(.pe-hors):not(.pe-tete):hover { background: var(--pl-fond-entete); }
+.pe-ligne:focus-within:not(.pe-tete) { background: var(--pl-accent-fond); }
+.pe-tete { position: sticky; top: 0; z-index: 1; background: var(--pl-fond-entete); color: var(--pl-texte-entete); font-weight: 600; }
+.pe-tete > span:first-child { padding-left: var(--pl-espace-3); }
+.pe-nom { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pl-espace-1) var(--pl-espace-2); min-width: 0; }
+.pe-plier { width: 28px; height: 28px; flex: none; border: 0; background: none; cursor: pointer; font: inherit; color: var(--pl-texte-2); border-radius: var(--pl-rayon-s); }
+.pe-plier:focus-visible, .pe-case input:focus-visible { outline: none; box-shadow: var(--pl-focus-anneau); }
+.pe-niveau { font-size: var(--pl-police-taille-xs); color: var(--pl-texte-2); border: 1px solid var(--pl-trait-fin); border-radius: var(--pl-rayon-pastille); padding: 0 var(--pl-espace-2); }
+.pe-raison { font-size: var(--pl-police-taille-xs); color: var(--pl-texte-2); }
+.pe-hors { color: var(--pl-texte-lecture-seule); background: var(--pl-fond-lecture-seule); }
+/* la case garde sa place ; « en partie » a une place réservée à côté */
+.pe-case { display: grid; grid-template-columns: 24px 72px; align-items: center; justify-content: center; gap: var(--pl-espace-1); }
+.pe-tete .pe-case { display: block; text-align: center; }
+.pe-case input { width: 18px; height: 18px; margin: 0; accent-color: var(--pl-accent); }
+.pe-partiel { font-size: var(--pl-police-taille-xs); color: var(--pl-texte-2); }
+/* droit non modifiable : ✓ accordé, ◐ en partie, — aucun */
+.pe-fixe { display: inline-flex; justify-content: center; width: 24px; font-weight: 600; font-size: var(--pl-police-taille-m); color: var(--pl-texte-lecture-seule); }
+.pe-morcele { font-size: var(--pl-police-taille-xs); color: var(--pl-attention); }
+
+/* bas du panneau : changements, avertissements et boutons, toujours visibles */
+.pe-bas { position: sticky; bottom: 0; background: var(--pl-surface); padding: var(--pl-espace-2) 0 var(--pl-espace-3); border-top: 1px solid var(--pl-trait-fin); margin-top: var(--pl-espace-2); }
+.pe-retenu { font-size: var(--pl-police-taille-s); }
+.pe-retenu p { margin: var(--pl-espace-1) 0; }
+.pe-diff { margin: 0 0 var(--pl-espace-1); padding: 0; list-style: none; max-height: 88px; overflow: auto; }
+.pe-diff li { display: flex; gap: var(--pl-espace-2); }
+.pe-plus > span:first-child { color: var(--pl-succes); font-weight: 600; width: 12px; }
+.pe-moins > span:first-child { color: var(--pl-bloquant); font-weight: 600; width: 12px; }
+.pe-avert { color: var(--pl-attention); background: var(--pl-attention-fond); border: 1px solid var(--pl-attention-bord); padding: var(--pl-espace-1) var(--pl-espace-2); border-radius: var(--pl-rayon-m); font-size: var(--pl-police-taille-s); margin: var(--pl-espace-1) 0; }
+.pe-actions { display: flex; flex-wrap: wrap; gap: var(--pl-espace-2); align-items: center; margin-top: var(--pl-espace-2); }
+
+/* colonne de droite : cartes plus légères que le panneau principal */
+.pe-cote { display: flex; flex-direction: column; gap: var(--pl-espace-3); }
+.pe-carte { background: var(--pl-surface); border: 1px solid var(--pl-trait-fin); border-radius: var(--pl-rayon-m); padding: var(--pl-espace-2) var(--pl-espace-3); font-size: var(--pl-police-taille-s); }
+.pe-carte h2 { font-size: var(--pl-police-taille-m); margin: 0 0 var(--pl-espace-2); }
+.pe-carte p { margin: var(--pl-espace-2) 0; }
+.pe-admin { display: flex; gap: var(--pl-espace-2); align-items: center; min-height: var(--pl-champ-hauteur); font-weight: 600; }
+.pe-liste { margin: 0; padding-left: var(--pl-espace-4); }
+.pe-histo { margin: 0; padding-left: 0; list-style: none; }
+.pe-histo li { padding: var(--pl-espace-1) 0; border-bottom: 1px solid var(--pl-trait-fin); }
+.pe-date { font-variant-numeric: tabular-nums; font-weight: 600; margin-right: var(--pl-espace-1); }
+
+.pe-erreur { color: var(--pl-bloquant); background: var(--pl-bloquant-fond); border: 1px solid var(--pl-bloquant); padding: var(--pl-espace-1) var(--pl-espace-2); border-radius: var(--pl-rayon-m); font-size: var(--pl-police-taille-s); margin: var(--pl-espace-1) 0; }

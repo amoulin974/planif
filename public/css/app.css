@@ -48,3 +48,9 @@ select, input { font: inherit; min-height: var(--pl-champ-hauteur); }
 .acces-contact ul { margin: 0 0 var(--pl-espace-1); padding-left: var(--pl-espace-4); }
 .acces-actions { display: flex; flex-wrap: wrap; gap: var(--pl-espace-2); align-items: center; }
 .acces-actions .bouton { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* tableau simple (liste des personnes) */
+.tableau-simple { border-collapse: collapse; background: var(--pl-surface); font-size: var(--pl-police-taille-s); }
+.tableau-simple th, .tableau-simple td { padding: var(--pl-espace-2) var(--pl-espace-3); border-bottom: 1px solid var(--pl-trait-fin); text-align: left; vertical-align: top; }
+.tableau-simple thead th { background: var(--pl-fond-entete); color: var(--pl-texte-entete); }
+.tableau-simple tbody th { font-weight: var(--pl-police-graisse-normale); }

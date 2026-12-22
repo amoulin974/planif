@@ -1,0 +1,24 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Gérer les droits — La planif{% endblock %}
+
+{% block body %}
+{# Administration › Gérer les droits : liste des personnes (version simple, en attendant sa maquette dans l'analyse). #}
+<main class="page" id="contenu">
+    <h1>Gérer les droits</h1>
+    <p class="discret">Droits en planification pour {{ annee.code }}. Ouvrez une personne pour lui donner ou retirer des droits.</p>
+    <table class="tableau-simple">
+        <caption class="sr">Personnes et leurs droits</caption>
+        <thead><tr><th scope="col">Personne</th><th scope="col">Droits donnés</th><th scope="col">Accès</th></tr></thead>
+        <tbody>
+        {% for l in lignes %}
+            <tr>
+                <th scope="row"><a href="{{ path('personne_droits', {id: l.personne.id}) }}">{{ l.personne.nom }} {{ l.personne.prenom }}</a>{% if l.personne == app.user %} <span class="discret">(vous)</span>{% endif %}</th>
+                <td>{{ [l.personne.administrateur ? 'administration', l.droits]|filter(x => x)|join(' ; ') ?: '—' }}</td>
+                <td>{% if l.acces %}oui{% else %}<span aria-hidden="true">⚠</span> pas encore{% endif %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</main>
+{% endblock %}

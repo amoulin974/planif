@@ -131,7 +131,7 @@ class DonneesDemoCommand extends Command
         $debut = new \DateTimeImmutable('2026-08-01');
         $em->persist(new Affectation($pers['dleroy'], $annee, $planif, $info, true, $pers['ilambert'], $debut));
         $em->persist(new Affectation($pers['fgarnier'], $annee, $planif, $poles['Données'], true, $pers['dleroy'], $debut));
-        $em->persist(new Affectation($pers['emoreau'], $annee, $planif, $iut, false, $pers['dleroy'], $debut));
+        $em->persist(new Affectation($pers['emoreau'], $annee, $planif, $iut, false, $pers['ilambert'], $debut));
         foreach (['adurand', 'bmartin', 'cpetit', 'groux', 'hfournier'] as $login) {
             $em->persist(new Affectation($pers[$login], $annee, $planif, $info, false, $pers['dleroy'], $debut));
         }

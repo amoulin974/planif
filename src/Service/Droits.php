@@ -28,6 +28,12 @@ class Droits
     {
     }
 
+    /** Après un enregistrement de droits, dans la même requête */
+    public function oublier(): void
+    {
+        $this->memo = [];
+    }
+
     /** @return list<Affectation> */
     public function affectations(Personne $p, Annee $a, DomaineDroit $d = DomaineDroit::Planification): array
     {

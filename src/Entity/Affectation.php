@@ -39,6 +39,10 @@ class Affectation
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $fin = null;
 
+    /** Qui a retiré le droit (historique, UC-1) */
+    #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'SET NULL')]
+    private ?Personne $retireePar = null;
+
     public function __construct(
         #[ORM\ManyToOne, ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
         private Personne $personne,
@@ -77,6 +81,7 @@ class Affectation
     public function getAttribueePar(): Personne { return $this->attribueePar; }
     public function getDebut(): \DateTimeImmutable { return $this->debut; }
     public function getFin(): ?\DateTimeImmutable { return $this->fin; }
+    public function getRetireePar(): ?Personne { return $this->retireePar; }
 
     public function getNoeud(): Composante|Departement|Formation|Pole|Module
     {
@@ -89,9 +94,10 @@ class Affectation
         return $this->debut <= $jour && (null === $this->fin || $this->fin > $jour);
     }
 
-    public function clore(\DateTimeImmutable $jour): static
+    public function clore(\DateTimeImmutable $jour, ?Personne $par = null): static
     {
         $this->fin = $jour;
+        $this->retireePar = $par;
 
         return $this;
     }

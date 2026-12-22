@@ -1,0 +1,94 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Droits de {{ personne.nomComplet }} — La planif{% endblock %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/droits.css') }}">
+{% endblock %}
+
+{% block body %}
+{# Fiche d'une personne, partie Droits (UC-1 ; 0.3.1, 0.3.2, 0.3.6, 0.3.8), reprise du wireframe /wireframes/personne de l'analyse :
+   un arbre, deux colonnes Lecture et Modification ; enregistrement explicite, vérifié par le serveur. #}
+<main class="pm pe" id="pe">
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+
+    <header class="pm-barre">
+        <nav class="pm-fil-app" aria-label="Fil d'Ariane"><a href="{{ path('personnes') }}">Gérer les droits</a> <span aria-hidden="true">›</span> <span aria-current="page">{{ personne.nomComplet }}</span></nav>
+        <div class="pm-barre-l1">
+            <span class="pe-avatar" aria-hidden="true" id="avatar"></span>
+            <h1 id="nom" tabindex="-1">{{ personne.nomComplet }}</h1>
+            <span class="pm-badge" id="statut"></span>
+            <span class="pm-etat" id="etat" role="status"><span class="pm-point ok"></span>Enregistré</span>
+        </div>
+    </header>
+
+    <div class="pe-corps" id="contenu">
+        <section class="pe-droits" aria-labelledby="titre-droits">
+            <h2 class="pm-sr" id="titre-droits">Droits de la personne</h2>
+            <div class="pm-onglets" role="tablist" aria-label="Domaines des droits">
+                <button type="button" role="tab" id="ong-planif" aria-selected="true" aria-controls="pan-planif" tabindex="0"><span class="pm-onglet-nom">Planification</span> <span class="pm-onglet-q">· maquettes, promotions, modules, exports</span></button>
+                <button type="button" role="tab" id="ong-fin" aria-selected="false" aria-disabled="true" tabindex="-1" aria-describedby="fin-plus-tard"><span class="pm-onglet-nom">Financier</span> <span class="pm-onglet-q">· services, réalisé, paiements</span></button>
+                <span class="pm-discret pe-plus-tard" id="fin-plus-tard">Financier&nbsp;: prévu à l'itération 5 (0.3.3)</span>
+            </div>
+            <div role="tabpanel" id="pan-planif" aria-labelledby="ong-planif" class="pe-panneau">
+                <p class="pe-acteur" id="acteur"></p>
+                <div class="pe-outils">
+                    <label class="pe-cherche"><span class="pm-sr">Chercher dans l'arborescence</span>
+                        <input type="search" id="cherche" placeholder="Chercher une formation, un pôle, un module…" aria-describedby="cherche-n"></label>
+                    <span class="pm-discret" id="cherche-n" role="status"></span>
+                    <button type="button" class="pm-btn pm-petit pm-leger" id="tout-ouvrir">Tout déplier</button>
+                    <button type="button" class="pm-btn pm-petit pm-leger" id="tout-fermer">Tout replier</button>
+                    <details class="pe-regle"><summary>Comment cocher&nbsp;?</summary>
+                        <p>Cocher une ligne coche tout ce qu'elle contient. Modification coche aussi Lecture&nbsp;; décocher Lecture décoche aussi Modification&nbsp;; décocher Modification laisse la Lecture. L'outil enregistre les lignes les plus hautes entièrement cochées&nbsp;: un module créé plus tard sous une ligne cochée est couvert.</p>
+                    </details>
+                </div>
+                <div class="pe-arbre" id="arbre">
+                    <div class="pe-ligne pe-tete" aria-hidden="true"><span>Périmètre</span><span class="pe-case">Lecture</span><span class="pe-case">Modification</span></div>
+                    <ul class="pe-niv" id="racine"></ul>
+                </div>
+                <div class="pe-bas">
+                    <div class="pe-retenu" id="retenu"></div>
+                    <div class="pe-alertes" id="alertes" aria-live="polite"></div>
+                    <div class="pe-actions">
+                        <button type="button" class="pm-btn pm-principal" id="enregistrer" disabled>Enregistrer les droits</button>
+                        <button type="button" class="pm-btn" id="annuler" disabled>Annuler les changements</button>
+                        <span class="pm-discret">Administration comprise. Les nouveaux droits valent dès la prochaine action de la personne.</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <aside class="pe-cote">
+            <section class="pe-carte">
+                <h2>Administration <span class="pm-ref">0.3.6</span></h2>
+                <label class="pe-admin"><input type="checkbox" id="admin"> Administration de la planif</label>
+                <p class="pm-discret" id="admin-aide"></p>
+            </section>
+            <section class="pe-carte">
+                <h2>Déduit, sans case à cocher</h2>
+                <p><strong>Modules où la personne enseigne</strong> <span class="pm-ref">3.4.4</span></p>
+                <ul class="pe-liste" id="modules"></ul>
+                <p class="pm-discret">Elle modifie leur entête et leur grille tant que leurs promotions sont ouvertes.</p>
+                <p><strong>Contact pour</strong> <span class="pm-ref">0.3.8</span></p>
+                <ul class="pe-liste" id="roles"></ul>
+                <p class="pm-discret">Un rôle se désigne sur l'objet lui-même et ne donne aucun droit.</p>
+            </section>
+            <section class="pe-carte">
+                <h2>Historique des droits</h2>
+                <ol class="pe-histo" id="histo"></ol>
+            </section>
+        </aside>
+    </div>
+</main>
+<script type="application/json" id="donnees">{{ {
+    etat: etat,
+    arbre: arbre,
+    url: path('personne_droits_enregistrer', {id: personne.id}),
+    jeton: csrf_token('droits'),
+}|json_encode|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}
+<script src="{{ asset('js/droits.js') }}"></script>
+{% endblock %}
