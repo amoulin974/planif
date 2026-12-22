@@ -20,7 +20,7 @@ use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface
 
 /**
  * Connexion de démonstration (APP_DEMO=1) : on choisit une personne fictive, sans mot de passe.
- * Remplacée par le CAS de l'université (0.1.1) en production ; refusée si APP_DEMO n'est pas activé.
+ * Refusée si APP_DEMO n'est pas activé ; en production, connexion locale ou CAS de l'université (0.1.1).
  */
 class ConnexionDemoAuthenticator extends AbstractAuthenticator implements AuthenticationEntryPointInterface
 {
@@ -34,7 +34,7 @@ class ConnexionDemoAuthenticator extends AbstractAuthenticator implements Authen
 
     public function supports(Request $request): ?bool
     {
-        return 'connexion' === $request->attributes->get('_route') && $request->isMethod('POST');
+        return 'connexion' === $request->attributes->get('_route') && $request->isMethod('POST') && $request->request->has('login');
     }
 
     public function authenticate(Request $request): SelfValidatingPassport
@@ -55,7 +55,7 @@ class ConnexionDemoAuthenticator extends AbstractAuthenticator implements Authen
             $this->em->flush();
         }
 
-        return new RedirectResponse($this->urls->generate('modules'));
+        return new RedirectResponse($this->urls->generate('accueil'));
     }
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response

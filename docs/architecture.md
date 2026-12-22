@@ -70,3 +70,10 @@ Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app
 - `src/Service/Droits.php`, service unique : les droits descendent l'arborescence (composante › département › formation porteuse › pôle › module), recalculés à chaque requête, sans cache des droits effectifs. Voir un module : un droit donné ou y enseigner ; le modifier : un droit de modification au-dessus, ou y enseigner tant que ses promotions sont ouvertes ; une promotion verrouillée fige tout le monde. L'administrateur garde tous les droits (installation, dépannage).
 - La liste des modules ne montre que les modules visibles ; l'écran d'un module et ses appels JSON répondent 403 hors des droits.
 - `AccesSubscriber` : une personne sans droit ni module pour l'année est renvoyée vers `/pas-encore-acces` (0.1.2), qui liste les responsables de département (`Departement.responsable`, rôle de contact, 0.3.8).
+
+## Connexion
+
+Page `/connexion`, trois façons de se connecter :
+- **CAS de l'université** (0.1.1) : prévu, désactivé (`APP_CAS=0`) tant que le CAS n'est pas joignable depuis l'hébergement ; `/connexion/cas` l'explique et renvoie vers la connexion.
+- **Compte local** : identifiant et mot de passe (`ConnexionLocaleAuthenticator`) ; seule l'empreinte du mot de passe est enregistrée (`personne.mot_de_passe`, hachage « auto » de Symfony) ; même message pour un identifiant inconnu et un mauvais mot de passe ; 5 essais manqués pour un identifiant depuis une adresse bloquent 15 minutes (pool de cache `cache.connexion`). Les comptes se créent sur le serveur : `php bin/console app:compte-local <identifiant>` (demande prénom, nom et courriel pour une nouvelle personne, puis le mot de passe sans l'afficher, 12 caractères au moins) ; `--administrateur` pour la première administratrice ou le premier administrateur, `--retirer` pour fermer le compte local.
+- **Démonstration** (`APP_DEMO=1`) : choix d'une personne fictive, sans mot de passe.

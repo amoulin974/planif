@@ -54,3 +54,13 @@ select, input { font: inherit; min-height: var(--pl-champ-hauteur); }
 .tableau-simple th, .tableau-simple td { padding: var(--pl-espace-2) var(--pl-espace-3); border-bottom: 1px solid var(--pl-trait-fin); text-align: left; vertical-align: top; }
 .tableau-simple thead th { background: var(--pl-fond-entete); color: var(--pl-texte-entete); }
 .tableau-simple tbody th { font-weight: var(--pl-police-graisse-normale); }
+
+/* page de connexion : CAS, compte local, démonstration */
+.connexion-mode { margin: var(--pl-espace-4) 0; padding: var(--pl-espace-3) var(--pl-espace-4); background: var(--pl-surface); border: 1px solid var(--pl-trait-fin); border-radius: var(--pl-rayon-m); }
+.connexion-mode h2 { margin: 0 0 var(--pl-espace-2); font-size: var(--pl-police-taille-l); }
+.connexion-form { display: grid; gap: var(--pl-espace-2); max-width: 360px; }
+.connexion-form input { min-height: var(--pl-champ-hauteur); padding: 0 var(--pl-espace-2); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); font: inherit; }
+.connexion-form input:focus-visible { outline: none; box-shadow: var(--pl-focus-anneau); }
+.connexion-form .bouton { justify-self: start; }
+.connexion-mode .bouton[disabled] { color: var(--pl-texte-lecture-seule); background: var(--pl-fond-lecture-seule); cursor: not-allowed; }
+.connexion-demo-zone { border-style: dashed; }

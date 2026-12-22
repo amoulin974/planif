@@ -3,10 +3,38 @@
 {% block title %}Connexion — La planif{% endblock %}
 
 {% block body %}
-<main class="page page-etroite">
-    <h1>Connexion</h1>
+{# Deux façons de se connecter : le CAS de l'université (0.1.1, désactivé tant qu'il n'est pas joignable : APP_CAS=0)
+   ou un compte local (commande app:compte-local) ; en démonstration, une personne fictive en plus. #}
+<main class="page page-etroite connexion">
+    <h1>Connexion à la planif</h1>
+
+    <section class="connexion-mode" aria-labelledby="titre-cas">
+        <h2 id="titre-cas">Avec le CAS de l'université</h2>
+        {% if cas %}
+            <a class="bouton bouton-principal" href="{{ path('connexion_cas') }}">Se connecter avec le CAS</a>
+        {% else %}
+            <button type="button" class="bouton" disabled aria-describedby="cas-raison">Se connecter avec le CAS</button>
+            <p class="discret" id="cas-raison">Désactivée : le CAS de l'université n'est pas joignable depuis ce serveur. Utilisez un compte local.</p>
+        {% endif %}
+    </section>
+
+    <section class="connexion-mode" aria-labelledby="titre-local">
+        <h2 id="titre-local">Avec un compte local</h2>
+        <form method="post" action="{{ path('connexion') }}" class="connexion-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+            <label for="identifiant">Identifiant</label>
+            <input id="identifiant" name="identifiant" autocomplete="username" required autocapitalize="none" spellcheck="false">
+            <label for="mot_de_passe">Mot de passe</label>
+            <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" required>
+            <button type="submit" class="bouton bouton-principal">Se connecter</button>
+        </form>
+        <p class="discret">Les comptes locaux sont créés par l'administration de la planif. Mot de passe oublié : adressez-vous à elle.</p>
+    </section>
+
     {% if personnes %}
-        <p>Version de démonstration&nbsp;: choisissez une personne fictive. En production, la connexion passera par le CAS de l'université.</p>
+    <section class="connexion-mode connexion-demo-zone" aria-labelledby="titre-demo">
+        <h2 id="titre-demo">Démonstration</h2>
+        <p class="discret">Choisissez une personne fictive, sans mot de passe.</p>
         <form method="post" action="{{ path('connexion') }}" class="connexion-demo">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
             <label for="login">Se connecter en tant que</label>
@@ -17,8 +45,7 @@
             </select>
             <button type="submit" class="bouton bouton-principal">Se connecter</button>
         </form>
-    {% else %}
-        <p>La connexion par le CAS de l'université n'est pas encore branchée.</p>
+    </section>
     {% endif %}
 </main>
 {% endblock %}

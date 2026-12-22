@@ -1,7 +1,10 @@
 # Droits : calculés par le serveur à chaque requête (exigence NF1), jamais transmis par le navigateur.
-# Connexion : CAS de l'université (action 0.1.1), à brancher ; en démonstration (APP_DEMO=1),
-# on choisit une personne fictive sur /connexion.
+# Connexion (/connexion) : compte local (identifiant et mot de passe, commande app:compte-local) ;
+# CAS de l'université (action 0.1.1) prévu mais désactivé (APP_CAS=0 : injoignable depuis l'hébergement actuel) ;
+# en démonstration (APP_DEMO=1), on peut aussi choisir une personne fictive.
 security:
+    password_hashers:
+        App\Entity\Personne: 'auto'
     providers:
         personnes:
             entity:
@@ -15,6 +18,7 @@ security:
             lazy: true
             provider: personnes
             custom_authenticators:
+                - App\Security\ConnexionLocaleAuthenticator
                 - App\Security\ConnexionDemoAuthenticator
             entry_point: App\Security\ConnexionDemoAuthenticator
             logout:

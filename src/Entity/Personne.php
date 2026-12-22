@@ -3,12 +3,16 @@
 namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
-/** Personne connue de l'outil, par son identifiant CAS (0.1.1, login_cas). */
+/**
+ * Personne connue de l'outil, par son identifiant (0.1.1, login_cas) : celui du CAS de l'université,
+ * ou celui d'un compte local quand la personne a un mot de passe (connexion locale, tant que le CAS n'est pas joignable).
+ */
 #[ORM\Entity]
 #[ORM\UniqueConstraint(columns: ['login_cas'])]
-class Personne implements UserInterface
+class Personne implements UserInterface, PasswordAuthenticatedUserInterface
 {
     #[ORM\Id, ORM\GeneratedValue, ORM\Column]
     private ?int $id = null;
@@ -21,6 +25,10 @@ class Personne implements UserInterface
 
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $derniereConnexion = null;
+
+    /** Empreinte du mot de passe du compte local (jamais le mot de passe lui-même) ; vide : pas de connexion locale. */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $motDePasse = null;
 
     public function __construct(
         #[ORM\Column(length: 50)]
@@ -43,6 +51,8 @@ class Personne implements UserInterface
     public function setCourriel(?string $c): static { $this->courriel = $c; return $this; }
     public function isAdministrateur(): bool { return $this->administrateur; }
     public function setAdministrateur(bool $v): static { $this->administrateur = $v; return $this; }
+    public function getPassword(): ?string { return $this->motDePasse; }
+    public function setMotDePasse(?string $empreinte): static { $this->motDePasse = $empreinte; return $this; }
     public function setDerniereConnexion(\DateTimeImmutable $d): static { $this->derniereConnexion = $d; return $this; }
 
     public function getUserIdentifier(): string { return $this->loginCas; }

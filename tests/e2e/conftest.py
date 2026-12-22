@@ -69,7 +69,7 @@ def ouvrir(serveur, navigateur):
         page.on('pageerror', lambda e: page.erreurs.append(str(e)))
         page.goto(f'{serveur}/connexion')
         page.select_option('#login', login)
-        page.click('button[type=submit]')
+        page.click('.connexion-demo button[type=submit]')
         page.wait_for_url(f'{serveur}/modules')
         mid = sqlite3.connect(BASE).execute('SELECT id FROM module WHERE nom_usuel = ?', (module,)).fetchone()[0]
         page.goto(f'{serveur}/modules/{mid}')

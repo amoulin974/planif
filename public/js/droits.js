@@ -169,7 +169,7 @@
         else if (lec && !mod && !cour.admin) html += `<p class="pm-discret">Simple consultation (0.3.2)${N}: la personne voit sans rien modifier, hors de ses modules.</p>`;
         $('retenu').innerHTML = html;
         const ms = morceles(), al = [];
-        if (erreur) al.push(`<p class="pe-erreur" role="alert">⛔ ${esc(erreur)}</p>`);
+        if (erreur) al.push(`<p class="pe-erreur" role="alert">⛔ ${esc(nb(erreur))}</p>`);
         if (ms.length) al.push(`<p class="pe-avert">⚠ ${ms.length > 1 ? `${ms.length} lignes ne sont plus cochées` : `<strong>${esc(nomNoeud(ms[0][1]))}</strong> n'est plus coché`} en entier (repérées ⚠ dans l'arbre)${N}: les droits seront enregistrés élément par élément, et un objet créé plus tard sous ${ms.length > 1 ? 'elles' : 'cette ligne'} ne sera pas couvert.</p>`);
         if (confirmerSansAcces) al.push(`<p class="pe-avert">⚠ <strong>Cette personne n'aura plus accès à la planif</strong>${N}: ni droit ni module pour ${esc(ETAT.annee)}. <button type="button" class="pm-btn pm-petit pm-principal" id="sans-acces-ok">Enregistrer quand même</button> <button type="button" class="pm-btn pm-petit" id="sans-acces-non">Revenir aux droits</button></p>`);
         $('alertes').innerHTML = al.join('');

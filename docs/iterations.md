@@ -27,8 +27,9 @@ Objectif (analyse) : les droits donnés et calculés, la fiche des droits d'une
 |---|---|
 | Droits donnés (affectations) et service unique de vérification ; liste et écran d'un module selon les droits ; promotion fermée : seuls les enseignants passent en lecture seule ; menu selon les droits | fait (22/12/2026) |
 | Message « Vous n'avez pas encore accès » (0.1.2), avec les responsables de département | fait (22/12/2026) |
-| Fiche des droits d'une personne (UC-1) et liste des personnes « Gérer les droits » | à faire (maquette de la liste à concevoir dans l'analyse) |
-| Connexion par le CAS (0.1.1), journal des connexions | à faire ; question à poser à la DSI sur l'accès au CAS |
+| Fiche des droits d'une personne (UC-1) et liste des personnes « Gérer les droits » | fait (22/12/2026) ; la liste est une version simple, en attendant sa maquette |
+| Connexion : compte local (identifiant, mot de passe, commande app:compte-local) ; CAS prévu mais désactivé, injoignable depuis o2switch (décision du 22/12/2026) | fait (22/12/2026) |
+| Connexion par le CAS (0.1.1), journal des connexions | à faire sur le serveur de l'IUT |
 | Tableau de bord des problèmes à gérer (0.2.7), historique (3.5.9) | à faire, après leurs maquettes |
 
 Choix techniques (18/12/2026) : Symfony + Twig + JavaScript, MariaDB, dépôt public. Saisie à plusieurs par rafraîchissement régulier dans l'itération 1 ; Mercure plus tard si le serveur de production le permet, sans changer l'écran.

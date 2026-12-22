@@ -13,9 +13,9 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class ConnexionController extends AbstractController
 {
-    /** GET : page de connexion ; le POST est traité par ConnexionDemoAuthenticator */
+    /** GET : page de connexion ; le POST est traité par ConnexionLocaleAuthenticator (compte local) ou ConnexionDemoAuthenticator */
     #[Route('/connexion', name: 'connexion', methods: ['GET', 'POST'])]
-    public function connexion(EntityManagerInterface $em, Droits $droits, #[Autowire('%env(bool:APP_DEMO)%')] bool $demo): Response
+    public function connexion(EntityManagerInterface $em, Droits $droits, #[Autowire('%env(bool:APP_DEMO)%')] bool $demo, #[Autowire('%env(bool:APP_CAS)%')] bool $cas): Response
     {
         if ($this->getUser()) {
             return $this->redirectToRoute('accueil');
@@ -35,7 +35,18 @@ class ConnexionController extends AbstractController
             };
         }
 
-        return $this->render('securite/connexion.html.twig', ['personnes' => $personnes, 'roles' => $roles]);
+        return $this->render('securite/connexion.html.twig', ['personnes' => $personnes, 'roles' => $roles, 'cas' => $cas]);
+    }
+
+    /** Connexion par le CAS de l'université (0.1.1) : désactivée tant que le CAS n'est pas joignable (APP_CAS=0). */
+    #[Route('/connexion/cas', name: 'connexion_cas', methods: ['GET'])]
+    public function cas(#[Autowire('%env(bool:APP_CAS)%')] bool $cas): Response
+    {
+        $this->addFlash('erreur', $cas
+            ? "La connexion par le CAS de l'université n'est pas encore branchée : utilisez un compte local."
+            : "La connexion par le CAS de l'université est désactivée sur ce serveur : utilisez un compte local.");
+
+        return $this->redirectToRoute('connexion');
     }
 
     #[Route('/deconnexion', name: 'deconnexion', methods: ['GET'])]
