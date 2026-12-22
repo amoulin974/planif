@@ -59,3 +59,7 @@ Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app
 - `tests/` (PHPUnit) : chaque test repart d'une copie de la base SQLite de démonstration (`tests/bootstrap.php`, `AvecDonneesDeDemo`) et appelle l'application comme le navigateur (personne connectée, JSON, jeton). Ils couvrent les droits (NF1), les versions des cases (T1), les refus du serveur, l'entête et la règle de la maquette.
 - `tests/e2e/` (pytest + Playwright) : le serveur intégré de PHP sur une base SQLite jetable, remise à zéro avant chaque test ; parcours essentiels de l'écran d'un module, à deux personnes, coupure de connexion comprise. Toute erreur JavaScript fait échouer le test.
 - `.github/workflows/verifications.yml` : configuration, migrations et `doctrine:schema:validate` sur MariaDB 11.4, données de démonstration sur MariaDB, PHPUnit, puis Playwright.
+
+## Menu principal
+
+`src/Service/MenuPrincipal.php` décrit toutes les entrées du menu (wireframe `/wireframes/menu` de l'analyse) avec la route de leur écran ; une entrée n'apparaît que si sa route existe et si la personne y a droit, ce qui fait apparaître les écrans des itérations suivantes sans toucher au menu. `src/Twig/MenuExtension.php` fournit `menu_principal()` au gabarit `templates/_menu.html.twig` ; `public/js/menu.js` gère les volets, `public/css/menu.css` la mise en forme. En attendant le modèle des droits (0.3.1), « responsable » vaut « administrateur ».

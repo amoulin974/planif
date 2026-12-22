@@ -250,7 +250,6 @@ button.pm-pastille { cursor: pointer; }
 .pm-poignee:hover::after, .pm-poignee:focus-visible::after { background: var(--pl-accent); }
 
 /* mode « grille seule » : menu du site, fil, entête et détail masqués ; la barre du module reste (état d'enregistrement, présence, alertes) */
-body.pm-corps-seule > header.barre-app { display: none; }
 .pm-seule .fil, .pm-seule .pm-entete { display: none; }
 #grille-seule[aria-pressed=true] { background: var(--pl-accent-fond); border-color: var(--pl-accent); color: var(--pl-accent); }
 .pm-grille td.pm-remcol.pm-sel { background: #d4defc !important; }
@@ -260,20 +259,19 @@ body.pm-corps-seule > header.barre-app { display: none; }
    types de séance teintés (toujours avec leur libellé), tableau centré quand il est plus étroit que la page */
 .pm { background: #eef2f7; }
 .pm-barre { padding-top: 0; overflow: visible; }
-.pm-barre-l1 { margin: 0 -12px; padding: 8px 12px; background: var(--pl-marque); color: var(--pl-marque-texte); border-radius: var(--pl-rayon-m) var(--pl-rayon-m) 0 0; }
-.pm-barre-l1 h1 { color: #fff; }
-.pm-barre-l1 .pm-etat { color: #fff; }
-.pm-barre-l1 .pm-etat.ko { color: #ffd2cc; }
-.pm-barre-l1 .pm-btn { border-color: transparent; }
-.pm-barre-l1 .pm-btn:disabled { background: rgba(255, 255, 255, .18); color: #dbe4ee; }
-.pm-barre-l1 .pm-avatar { box-shadow: 0 0 0 2px var(--pl-marque), 0 0 0 3px #fff; }
-.pm-barre-l1 .pm-couleur { box-shadow: 0 0 0 2px #fff; }
-#voir-salles[aria-pressed=true], #grille-seule[aria-pressed=true] { background: var(--pl-accent-fond); color: var(--pl-accent); border-color: #fff; }
+/* barre du module sur fond clair (22/12/2026) : une seule bande de marque par écran, celle du menu principal */
+.pm-barre { border-color: var(--pl-trait-bloc); }
+.pm-barre-l1 { margin: 0 -12px; padding: 4px 12px 8px; border-bottom: 1px solid var(--pl-trait-fin); }
+.pm-barre-l1 h1 { color: var(--pl-texte); }
+.pm-barre-l1 .pm-etat.ko { color: var(--pl-bloquant); }
+.pm-barre-l1 .pm-avatar { box-shadow: 0 0 0 2px var(--pl-surface); }
+.pm-barre-l1 .pm-couleur { box-shadow: 0 0 0 1px var(--pl-trait-bloc); }
+#voir-salles[aria-pressed=true], #grille-seule[aria-pressed=true] { background: var(--pl-accent-fond); color: var(--pl-accent); border-color: var(--pl-accent); }
 .pm-ecran > .pm-boite { text-align: center; }
 .pm-grille { margin: 0 auto; text-align: left; }
-.pm-grille thead tr:first-child th { background: var(--pl-marque) !important; color: #fff; border-right-color: #2c4d75; }
+.pm-grille thead tr:first-child th { background: var(--pl-marque) !important; color: var(--pl-marque-texte); border-right-color: var(--pl-marque-survol); }
 .pm-grille thead tr:first-child th.pm-croix { background: var(--pl-accent) !important; color: #fff; }
-.pm-grille thead .pm-unite { color: #d5deea; }
+.pm-grille thead .pm-unite { color: var(--pl-marque-texte-2); }
 .pm-grille thead tr:nth-child(2) th { background: #dfe7f1 !important; color: var(--pl-texte); }
 .pm-grille thead tr:nth-child(2) th.pm-croix { box-shadow: inset 0 -3px 0 var(--pl-accent); color: var(--pl-accent); }
 .pm-grille tbody th.pm-sem { background: #e9eff7 !important; }
@@ -411,3 +409,8 @@ body.pm-corps-seule > header.barre-app { display: none; }
 .pm-maq-table tfoot th, .pm-maq-table tfoot td { background: var(--pl-fond-calcule); font-weight: 600; }
 .pm-maq-table td.pm-maq-trop { color: var(--pl-attention); background: var(--pl-attention-fond); }
 .pm-maq-table td.pm-maq-ok { color: var(--pl-succes); }
+
+/* fil d'Ariane de l'outil au-dessus du titre du module (menu principal, 22/12/2026) */
+.pm-fil-app { display: flex; align-items: center; gap: var(--pl-espace-1); min-height: 24px; padding-top: var(--pl-espace-1); font-size: var(--pl-police-taille-s); color: var(--pl-texte-2); }
+.pm-fil-app a { display: inline-flex; align-items: center; min-height: 24px; color: var(--pl-accent); }
+.pm-aide-plus { margin: var(--pl-espace-2) 0 0; font-size: var(--pl-police-taille-s); }

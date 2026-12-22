@@ -1,0 +1,64 @@
+/* Menu principal (repris de public/css/wireframe-menu.css du dépôt analysePlanif) : barre d'application de 44 px, charte « Barre d'application et menus ». */
+.mp-evitement { position: absolute; left: -9999px; top: auto; }
+.mp-evitement:focus { left: var(--pl-espace-4); z-index: 50; padding: var(--pl-espace-2) var(--pl-espace-3); background: var(--pl-surface); color: var(--pl-accent); border-radius: var(--pl-rayon-s); box-shadow: var(--pl-focus-anneau); }
+.mp { position: relative; z-index: 30; display: flex; align-items: stretch; gap: var(--pl-espace-1); height: 44px; padding: 0 var(--pl-espace-3);
+    background: var(--pl-marque); color: var(--pl-marque-texte); font-size: var(--pl-police-taille-m); }
+.mp a, .mp button { color: inherit; font: inherit; }
+.mp :focus-visible { outline: none; box-shadow: var(--pl-focus-anneau); }
+.mp-marque { display: flex; align-items: center; padding: 0 var(--pl-espace-3) 0 var(--pl-espace-1); font-weight: var(--pl-police-graisse-forte); font-size: var(--pl-police-taille-l); text-decoration: none; white-space: nowrap; }
+.mp-liste { display: flex; align-items: stretch; gap: 0; margin: 0; padding: 0; list-style: none; flex: 1; min-width: 0; }
+.mp-liste > li { position: relative; display: flex; }
+.mp-lien { display: flex; align-items: center; gap: var(--pl-espace-1); height: 100%; padding: 0 var(--pl-espace-3); border: 0; border-bottom: 3px solid transparent; border-top: 3px solid transparent;
+    background: none; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.mp-lien:hover, .mp-lien[aria-expanded="true"] { background: var(--pl-marque-survol); }
+.mp-lien[aria-expanded="true"] .mp-fleche { transform: rotate(180deg); }
+.mp-fleche { display: inline-block; transition: transform .15s; }
+/* place réservée à la version en gras : la barre ne bouge pas */
+.mp-txt { display: inline-flex; flex-direction: column; }
+.mp-txt::after { content: attr(data-t); height: 0; overflow: hidden; visibility: hidden; font-weight: var(--pl-police-graisse-forte); }
+/* page courante : trait sous l'entrée et graisse, pas la seule couleur */
+.mp-lien.ici { border-bottom-color: var(--pl-marque-texte); font-weight: var(--pl-police-graisse-forte); }
+.mp-fleche { font-size: var(--pl-police-taille-xs); }
+.mp-compteur { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--pl-rayon-pastille);
+    background: var(--pl-attention-fond); color: var(--pl-attention); font-size: var(--pl-police-taille-xs); font-weight: var(--pl-police-graisse-forte); }
+.mp-compteur.petit { margin-left: var(--pl-espace-1); }
+.mp-sous { position: absolute; top: 100%; left: 0; min-width: 240px; margin: 2px 0 0; padding: var(--pl-espace-1) 0; list-style: none; background: var(--pl-surface); color: var(--pl-texte);
+    border: 1px solid var(--pl-trait-fin); border-radius: var(--pl-rayon-m); box-shadow: var(--pl-ombre-flottant); }
+.mp-sous a { display: flex; align-items: center; padding: var(--pl-espace-2) var(--pl-espace-3); color: var(--pl-texte); text-decoration: none; }
+.mp-sous a:hover { background: var(--pl-survol); } /* survol neutre : le fond accent reste celui de la sélection */
+.mp-sous a.ici { font-weight: var(--pl-police-graisse-forte); box-shadow: inset 3px 0 0 var(--pl-accent); }
+.mp-sous a:focus-visible { position: relative; z-index: 1; box-shadow: var(--pl-focus-anneau); border-radius: var(--pl-rayon-s); }
+.mp-droite { display: flex; align-items: center; gap: var(--pl-espace-2); margin-left: auto; }
+.mp .mp-annee { display: inline-flex; align-items: center; min-height: 24px; padding: 2px var(--pl-espace-2); border-radius: var(--pl-rayon-pastille); background: var(--pl-annee-defaut); color: var(--pl-marque); font-size: var(--pl-police-taille-s); font-weight: var(--pl-police-graisse-moyenne); white-space: nowrap; text-decoration: none; }
+.mp a.mp-annee:hover { text-decoration: underline; }
+.mp a.mp-annee.ici { box-shadow: 0 0 0 2px var(--pl-marque), 0 0 0 4px var(--pl-marque-texte); }
+/* enseignant : simple texte, rien qui fasse croire à un bouton */
+.mp .mp-annee.texte { background: none; color: var(--pl-marque-texte); padding: 0; }
+.mp .mp-annee.autre { background: var(--pl-annee-autre); color: var(--pl-marque-texte); box-shadow: 0 0 0 2px var(--pl-marque-texte); }
+.mp .mp-annee.texte.autre { padding: 2px var(--pl-espace-2); }
+.mp-perso { position: relative; display: flex; align-self: stretch; }
+.mp-nom { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* initiales seulement en fenêtre étroite, dans un cercle vide : pas un avatar de présence */
+.mp-initiales { display: none; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: var(--pl-rayon-pastille); border: 1.5px solid var(--pl-marque-texte); font-size: var(--pl-police-taille-xs); font-weight: var(--pl-police-graisse-forte); }
+.mp-droite-sous { left: auto; right: 0; min-width: 200px; }
+.mp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mp-tout { display: none; }
+/* « Grille seule » : le menu disparaît, comme le reste du cadre */
+body.pm-corps-seule .mp, body.pm-corps-seule .mp-evitement { display: none; }
+/* fenêtre étroite ou zoom à 200 % : un bouton « Menu » ouvre la liste, les sous-menus s'ouvrent sur place */
+@media (max-width: 1340px) {
+    .mp-tout { display: flex; }
+    .mp-liste { display: none; position: absolute; top: 100%; left: 0; z-index: 31; flex-direction: column; min-width: 280px; margin-top: 2px; padding: var(--pl-espace-1) 0;
+        background: var(--pl-surface); color: var(--pl-texte); border: 1px solid var(--pl-trait-fin); border-radius: var(--pl-rayon-m); box-shadow: var(--pl-ombre-flottant); }
+    .mp.mp-ouvert .mp-liste { display: flex; }
+    .mp-liste > li { flex-direction: column; }
+    .mp-liste .mp-lien { height: 40px; width: 100%; color: var(--pl-texte); border-top: 0; border-bottom: 0; border-left: 3px solid transparent; }
+    .mp-liste .mp-lien:hover, .mp-liste .mp-lien[aria-expanded="true"] { background: var(--pl-survol); }
+    .mp-liste .mp-lien.ici { border-left-color: var(--pl-accent); }
+    .mp-liste .mp-sous { position: static; box-shadow: none; border: 0; border-radius: 0; margin: 0; padding-left: var(--pl-espace-4); }
+    .mp-nom { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* le nom reste lu */
+    .mp-initiales { display: inline-flex; }
+}
+
+/* connexion de démonstration : rappelée à côté de l'année */
+.mp-demo { padding: 0 var(--pl-espace-2); border: 1px solid var(--pl-marque-trait); border-radius: var(--pl-rayon-pastille); font-size: var(--pl-police-taille-xs); white-space: nowrap; }

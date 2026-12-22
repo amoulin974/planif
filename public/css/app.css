@@ -4,13 +4,6 @@ body { margin: 0; background: var(--pl-fond-page); color: var(--pl-texte); font-
 a { color: var(--pl-accent); }
 :focus-visible { outline: 2px solid var(--pl-focus-anneau); outline-offset: 2px; }
 
-.barre-app { display: flex; align-items: center; gap: var(--pl-espace-4); padding: 0 var(--pl-espace-4); min-height: 48px; background: var(--pl-marque); color: var(--pl-marque-texte); }
-.barre-app a { color: var(--pl-marque-texte); }
-.barre-app-nom { font-weight: var(--pl-police-graisse-forte); font-size: var(--pl-police-taille-l); text-decoration: none; }
-.barre-app nav a { text-decoration: none; }
-.barre-app-moi { margin-left: auto; }
-.badge-demo { font-size: var(--pl-police-taille-xs); border: 1px solid var(--pl-marque-texte); border-radius: var(--pl-rayon-pastille); padding: 0 var(--pl-espace-2); }
-
 .page { max-width: 1340px; margin: 0 auto; padding: var(--pl-espace-4); }
 .page-etroite { max-width: 560px; }
 .tete-page { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pl-espace-4); }

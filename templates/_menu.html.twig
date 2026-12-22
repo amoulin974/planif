@@ -1,0 +1,32 @@
+{# Menu principal (décidé le 22/12/2026, repris du wireframe /wireframes/menu de l'analyse) : barre horizontale de 44 px,
+   entrées construites selon les droits par MenuPrincipal ; volets ouverts au clic (public/js/menu.js), masqué en « Grille seule ». #}
+{% set m = menu_principal(app.user) %}
+<a class="mp-evitement" href="#contenu">Aller au contenu</a>
+<nav class="mp" id="mp" aria-label="Menu principal">
+    <a class="mp-marque" href="{{ m.accueil }}">La planif</a>
+    <button type="button" class="mp-lien mp-tout" aria-expanded="false" aria-controls="mp-liste">Menu <span class="mp-fleche" aria-hidden="true">▾</span></button>
+    <ul class="mp-liste" id="mp-liste">
+    {% for e in m.entrees %}
+        {% if e.sous is empty %}
+        <li><a class="mp-lien{{ e.ici ? ' ici' }}" href="{{ e.url }}"{% if e.ici %} aria-current="page"{% endif %}><span class="mp-txt" data-t="{{ e.libelle }}">{{ e.libelle }}</span></a></li>
+        {% else %}
+        <li class="mp-volet"><button type="button" class="mp-lien{{ e.ici ? ' ici' }}" aria-expanded="false" aria-controls="mp-s-{{ e.id }}"><span class="mp-txt" data-t="{{ e.libelle }}">{{ e.libelle }}</span>{% if e.ici %}<span class="mp-sr"> (rubrique actuelle)</span>{% endif %} <span class="mp-fleche" aria-hidden="true">▾</span></button>
+            <ul class="mp-sous" id="mp-s-{{ e.id }}" hidden>
+            {% for s in e.sous %}<li><a href="{{ s.url }}"{% if s.ici %} aria-current="page" class="ici"{% endif %}>{{ s.libelle }}</a></li>{% endfor %}
+            </ul></li>
+        {% endif %}
+    {% endfor %}
+    </ul>
+    <div class="mp-droite">
+        {% if m.annee %}
+            {% if m.changer_annee %}<a class="mp-annee" href="{{ m.changer_annee }}">{{ m.annee }}<span class="mp-sr"> : changer d'année</span></a>
+            {% else %}<span class="mp-annee texte" title="Année de travail">{{ m.annee }}</span>{% endif %}
+        {% endif %}
+        {% if demo %}<span class="mp-demo" title="Données et connexion de démonstration">démonstration</span>{% endif %}
+        <div class="mp-volet mp-perso"><button type="button" class="mp-lien" aria-expanded="false" aria-controls="mp-s-perso" title="{{ app.user.nomComplet }}"><span class="mp-initiales" aria-hidden="true">{{ app.user.prenom|first }}{{ app.user.nom|first }}</span><span class="mp-nom">{{ app.user.nomComplet }}</span> <span class="mp-fleche" aria-hidden="true">▾</span></button>
+            <ul class="mp-sous mp-droite-sous" id="mp-s-perso" hidden>
+                {% if m.aide %}<li><a href="{{ m.aide }}">Aide de la planif</a></li>{% endif %}
+                <li><a href="{{ path('deconnexion') }}">Se déconnecter</a></li>
+            </ul></div>
+    </div>
+</nav>

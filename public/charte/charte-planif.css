@@ -3,12 +3,16 @@
   /* couleur */
   --pl-marque: #14365c;
   --pl-marque-texte: #ffffff;
+  --pl-marque-survol: #304e70;   /* survol et volet ouvert sur la barre d'application ; blanc dessus : 8,57:1 */
+  --pl-marque-trait: #8a9bae;    /* traits et liserés sur la marque : 4,31:1 */
+  --pl-marque-texte-2: #c9d6e3;  /* texte secondaire sur la marque : 8,30:1 */
   --pl-texte: #1f2933;
   --pl-texte-2: #52606d;
   --pl-texte-lecture-seule: #3e4c59;
   --pl-fond-page: #f6f7f9;
   --pl-surface: #ffffff;
   --pl-fond-entete: #eef1f5;
+  --pl-survol: #eef1f5;          /* survol neutre des menus et listes ; texte dessus : 13,02:1 (le fond accent reste à la sélection) */
   --pl-texte-entete: #334e68;
   --pl-fond-calcule: #f3f5f8;
   --pl-fond-lecture-seule: #f3f4f6;

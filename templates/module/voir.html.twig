@@ -8,13 +8,12 @@
    Les données arrivent en JSON (EtatModule) ; chaque case s'enregistre seule, avec son numéro de version (T1). #}
 {% block body %}
 <main class="pm" id="pm">
-    <p class="fil"><a href="{{ path('modules') }}">← Modules</a></p>
-
     {# l'écran tient dans la fenêtre : la barre, l'entête et la barre de cellule restent en place, seule la grille défile #}
     <div class="pm-ecran" id="ecran">
     <div class="pm-collant" id="collant">
         <div class="pm-bandeau annee" id="b-annee" hidden></div>
         <header class="pm-barre">
+            <nav class="pm-fil-app" aria-label="Fil d'Ariane"><a href="{{ path('modules') }}" title="Revenir à la liste des modules, avec ses filtres">Modules</a> <span aria-hidden="true">›</span> <span aria-current="page">{{ module.code }}</span></nav>
             <div class="pm-barre-l1">
                 <span class="pm-couleur" id="pastille-couleur" title="Couleur du module"></span>
                 <h1 id="titre">{{ module.code }} — {{ module.nomUsuel }}</h1>
