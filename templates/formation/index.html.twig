@@ -1,0 +1,42 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Formations — La planif{% endblock %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">
+<link rel="stylesheet" href="{{ asset('css/formations.css') }}">
+{% endblock %}
+
+{% block body %}
+{# Administration › Formations (UC-13, UC-14 ; 1.1.1 à 1.1.3, 1.1.6), repris du wireframe /wireframes/formations de l'analyse :
+   arbre composante › département › formation, détail à côté ; chaque champ s'enregistre seul, vérifié par le serveur. #}
+<main class="pm lm fo" id="fo">
+    <header class="lm-tete">
+        <h1 id="titre" tabindex="-1">Formations <span class="lm-annee">{{ etat.annee }}</span></h1>
+        <span class="pm-etat" id="etat" role="status"></span>
+    </header>
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+    <div class="pm-bandeau info" id="message" role="status" hidden></div>
+    <div class="pm-bandeau info" id="quitter" role="alert" hidden>Une saisie est commencée et n'est pas enregistrée. <button type="button" class="pm-btn pm-petit" data-a="rester">Continuer la saisie</button> <button type="button" class="pm-btn pm-petit" data-a="partir">Abandonner la saisie</button></div>
+    <p class="pm-sr" id="annonce" role="status"></p>
+    <div class="fo-cols" id="cols">
+        <nav class="fo-gauche" id="gauche" aria-label="Organisation">
+            <a class="pm-sr fo-saut" href="#d-titre">Aller au détail</a>
+            <input type="search" id="cherche" placeholder="Chercher une formation" aria-label="Chercher une formation">
+            <div id="arbre"></div>
+            <div class="fo-pied" id="pied"></div>
+        </nav>
+        <div class="fo-sep" id="sep" role="separator" aria-orientation="vertical" aria-label="Largeur de l'arbre" aria-valuemin="200" aria-controls="gauche" tabindex="0" title="Glisser pour changer la largeur&nbsp;; double-clic pour revenir"></div>
+        <section class="fo-detail" id="contenu" aria-label="Détail"></section>
+    </div>
+</main>
+
+<script type="application/json" id="donnees">{{ {
+    etat: etat,
+    jeton: csrf_token('formations'),
+    urls: {champ: path('formations_champ'), creer: path('formations_creer'), archiver: path('formations_archiver')},
+}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/formations.js') }}"></script>{% endblock %}

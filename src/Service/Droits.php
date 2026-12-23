@@ -54,13 +54,33 @@ class Droits
     {
         $f = $m->getFormationPorteuse();
 
-        return array_values(array_filter([$f->getComposante(), $f->getDepartement(), $f, $m->getPole(), $m]));
+        return array_values(array_filter([$f->getComposanteEn($m->getAnnee()), $f->getDepartementEn($m->getAnnee()), $f, $m->getPole(), $m]));
     }
 
     /** Modification de la planification du module par un droit donné (sans compter les modules où l'on enseigne). */
     public function modificationDonnee(Personne $p, Module $m): bool
     {
         return $p->isAdministrateur() || $this->couvert($p, $m, true);
+    }
+
+    /** Droit donné sur une composante, un département ou une formation, ou au-dessus (1.1.1 à 1.1.6). */
+    public function surNoeud(Personne $p, Annee $a, Composante|Departement|Formation $n, bool $modification): bool
+    {
+        if ($p->isAdministrateur()) {
+            return true;
+        }
+        $noeuds = match (true) {
+            $n instanceof Formation => array_filter([$n->getComposanteEn($a), $n->getDepartementEn($a), $n]),
+            $n instanceof Departement => [$n->getComposante(), $n],
+            $n instanceof Composante => [$n],
+        };
+        foreach ($this->affectations($p, $a) as $x) {
+            if ((!$modification || $x->isModification()) && \in_array($x->getNoeud(), $noeuds, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Voir le module : un droit donné, en lecture ou en modification, ou y enseigner. */

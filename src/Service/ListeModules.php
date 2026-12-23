@@ -61,7 +61,7 @@ class ListeModules
                 'nature' => $el?->getNature()->value ?? '',
                 'pole' => $m->getPole()?->getNom() ?? '',
                 'formation' => $m->getFormationPorteuse()->getId(),
-                'departement' => $m->getFormationPorteuse()->getDepartement()?->getId(),
+                'departement' => $m->getFormationPorteuse()->getDepartementEn($annee)?->getId(),
                 'ens' => array_map(static fn ($e) => $e->getNomCourt(), $m->getEnseignants()->getValues()),
                 'mes' => $m->estEnseignant($moi),
                 // par élément et code Apogée, tous les modules de ce code confondus, comme l'écran du module (3.1.1, 3.6.1)
@@ -109,7 +109,7 @@ class ListeModules
         $perimetre = [];
         $vus = [];
         foreach ($this->em->getRepository(Formation::class)->findBy([], ['nom' => 'ASC']) as $f) {
-            $d = $f->getDepartement();
+            $d = $f->getDepartementEn($annee);
             if ($d && !isset($vus[$d->getId()])) {
                 $vus[$d->getId()] = true;
                 $perimetre[] = ['valeur' => 'dept:' . $d->getId(), 'libelle' => $d->getNom()];

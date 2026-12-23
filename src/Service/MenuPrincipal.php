@@ -31,7 +31,7 @@ final class MenuPrincipal
     ];
 
     /** route de la page → entrée courante */
-    private const COURANT = ['modules' => 'modules', 'module' => 'modules', 'personnes' => 'admin-droits', 'personne_droits' => 'admin-droits'];
+    private const COURANT = ['modules' => 'modules', 'module' => 'modules', 'personnes' => 'admin-droits', 'personne_droits' => 'admin-droits', 'formations' => 'admin-formations'];
 
     public function __construct(private readonly RouterInterface $router, private readonly Droits $droits, private readonly EntityManagerInterface $em)
     {

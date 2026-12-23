@@ -11,6 +11,8 @@ Correspondance avec le dictionnaire des données de l'analyse :
 | Entité | Rôle | Données du dictionnaire |
 |---|---|---|
 | `Composante`, `Departement`, `Formation`, `Pole` | organisation (1.1.6) ; la composante porte les réglages par défaut | `filtre_mes_modules_par_defaut`, `afficher_salles_par_defaut`, `afficher_remarques_pedagogiques_par_defaut`, `pole_module` |
+| `Formation`, `RattachementPasse` | type, codes, rattachement et ceux des années passées (1.1.2, 1.1.6) | `nom_formation`, `type_formation`, `code_diplome`, `code_hyperplanning_formation`, `rattachement_formation` |
+| `Modification` | journal des modifications (T1) | `modification_objet`, `modification_valeurs`, `modification_auteur` |
 | `Annee` | année universitaire (T2) | `code_annee`, `annee_par_defaut` |
 | `Personne` | personne connue par son identifiant CAS | `login_cas`, `courriel_personne`, `date_derniere_connexion` |
 | `Promotion`, `SemainePromotion` | promotion d'une année, son parcours et son calendrier (1.2) | `maquette_suivie` (à venir) |
@@ -70,6 +72,15 @@ Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app
 - `src/Service/Droits.php`, service unique : les droits descendent l'arborescence (composante › département › formation porteuse › pôle › module), recalculés à chaque requête, sans cache des droits effectifs. Voir un module : un droit donné ou y enseigner ; le modifier : un droit de modification au-dessus, ou y enseigner tant que ses promotions sont ouvertes ; une promotion verrouillée fige tout le monde. L'administrateur garde tous les droits (installation, dépannage).
 - La liste des modules ne montre que les modules visibles ; l'écran d'un module et ses appels JSON répondent 403 hors des droits.
 - `AccesSubscriber` : une personne sans droit ni module pour l'année est renvoyée vers `/pas-encore-acces` (0.1.2), qui liste les responsables de département (`Departement.responsable`, rôle de contact, 0.3.8).
+
+## Formations et organisation (UC-13, UC-14)
+
+`Organisation` construit l'état de l'écran `/formations` selon les droits et enregistre : un champ à la fois (`POST /formations/champ`), la création (`/creer`), l'archivage (`/archiver`). Chaque réponse rend l'état à jour ; un refus (`Refus`) porte son statut, le champ en cause et, si besoin, un lien.
+
+- **Rien n'est écrasé (T1)** : le navigateur envoie la valeur qu'il affichait ; si elle a changé, réponse 409 avec la valeur enregistrée et son auteur, et l'écran fait choisir.
+- **Années passées** : changer le rattachement d'une formation écrit un `RattachementPasse` pour chaque année antérieure ; `Formation::getDepartementEn($annee)` et `getComposanteEn($annee)` donnent celui d'alors, et `Droits` s'en sert.
+- **Journal** : `Modification` (objet, champ, avant, après, auteur, date), avec le nom de l'objet à ce moment-là. L'écran « Historique » (3.5.9) viendra ensuite.
+- **Données de démonstration** : `app:donnees-demo` refuse d'effacer une base qui contient d'autres personnes ou des modifications enregistrées, sauf avec `--effacer-les-vraies-donnees`.
 
 ## Connexion
 

@@ -32,6 +32,21 @@ Objectif (analyse) : les droits donnés et calculés, la fiche des droits d'une
 | Connexion par le CAS (0.1.1), journal des connexions | à faire sur le serveur de l'IUT |
 | Tableau de bord des problèmes à gérer (0.2.7), historique (3.5.9) | à faire, après leurs maquettes |
 
+## Itération 3 : configurer et reprendre les données
+
+Objectif (analyse) : gérer ce qui entoure les modules, et reprendre les données de la v1. Plan accepté le 24/12/2026 : un lot à la fois, déployé et essayé avant le suivant.
+
+| Lot | Contenu | État |
+|---|---|---|
+| 1. Formations | arbre de l'organisation, composantes, départements, formations (UC-13, UC-14 ; 1.1.1 à 1.1.3, 1.1.6) ; journal des modifications | fait (24/12/2026) |
+| 2. Maquette | étapes, UE, modules, coefficients, heures et partage, à plusieurs (UC-33, UC-20) ; l'écran d'un module suit les heures de l'étape | à faire |
+| 3. Excel | import et génération du fichier de l'université, export et réimport d'une étape (UC-3, 2.1.1, 2.1.11) | à faire |
+| 4. Années et calendrier | ouvrir, prolonger et choisir une année, fériés, volume maximal (UC-30, UC-11, UC-16) ; semaines repérées par leur date | à faire |
+| 5. Promotions | maquette de chaque semestre, création, groupes, semaines, ouvrir et fermer (UC-15) ; semestres dans l'arbre des formations | à faire |
+| 6. Modules | créer les modules d'un semestre, un module, un jumeau ; supprimer (UC-21, 3.3.1) | à faire |
+| 7. Enseignants et référentiels | UC-17, UC-18 ; un département auquel des personnes sont rattachées ne s'archive pas | à faire |
+| 8. Reprise de la v1 | UC-35 | attend les réponses de l'ancien développeur |
+
 Choix techniques (18/12/2026) : Symfony + Twig + JavaScript, MariaDB, dépôt public. Saisie à plusieurs par rafraîchissement régulier dans l'itération 1 ; Mercure plus tard si le serveur de production le permet, sans changer l'écran.
 
 Déploiement (21/12/2026) : sur o2switch (hébergement mutualisé), la saisie à plusieurs reste au rafraîchissement toutes les 5 s. Sur le serveur de l'IUT, où toute image Docker est permise, la cible est Docker Compose (application, MariaDB 11.4, hub Mercure `dunglas/mercure`) : PHP publie chaque enregistrement réussi, Mercure prévient les navigateurs, le rafraîchissement reste en secours. Voir `docs/architecture.md`, « Temps réel avec Mercure ».

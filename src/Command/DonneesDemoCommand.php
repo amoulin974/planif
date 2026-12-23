@@ -12,6 +12,7 @@ use App\Entity\ElementMaquette;
 use App\Entity\EnseignantModule;
 use App\Entity\Formation;
 use App\Entity\Groupe;
+use App\Entity\Modification;
 use App\Entity\Module;
 use App\Entity\ModuleElement;
 use App\Entity\Personne;
@@ -25,6 +26,7 @@ use App\Enum\DomaineDroit;
 use App\Enum\EtatPromotion;
 use App\Enum\NatureElement;
 use App\Enum\NatureSeance;
+use App\Enum\TypeFormation;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -41,6 +43,14 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 #[AsCommand(name: 'app:donnees-demo', description: 'Vide la base et charge les données de démonstration (noms fictifs)')]
 class DonneesDemoCommand extends Command
 {
+    /** identifiant, prénom, nom : personnes fictives */
+    private const PERSONNES = [
+        ['adurand', 'Alexandra', 'Durand'], ['bmartin', 'Bertrand', 'Martin'], ['cpetit', 'Camille', 'Petit'],
+        ['dleroy', 'Damien', 'Leroy'], ['emoreau', 'Élise', 'Moreau'], ['fgarnier', 'Fabien', 'Garnier'],
+        ['groux', 'Gaëlle', 'Roux'], ['hfournier', 'Hugo', 'Fournier'], ['ilambert', 'Inès', 'Lambert'],
+        ['jnoel', 'Jeanne', 'Noël'],
+    ];
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         #[Autowire('%env(bool:APP_DEMO)%')]
@@ -52,6 +62,7 @@ class DonneesDemoCommand extends Command
     protected function configure(): void
     {
         $this->addOption('oui', null, InputOption::VALUE_NONE, 'Ne pas demander de confirmation avant de vider la base');
+        $this->addOption('effacer-les-vraies-donnees', null, InputOption::VALUE_NONE, 'Vider la base même si elle contient autre chose que la démonstration');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -62,15 +73,33 @@ class DonneesDemoCommand extends Command
 
             return Command::FAILURE;
         }
+        if (!$input->getOption('effacer-les-vraies-donnees') && $trouve = $this->vraiesDonnees()) {
+            $io->error("Rien n'a été effacé : la base ne contient pas que la démonstration ($trouve). Si ces données peuvent vraiment disparaître, relancez avec --effacer-les-vraies-donnees.");
+
+            return Command::FAILURE;
+        }
         if (!$input->getOption('oui') && !$io->confirm('Toutes les données de la base seront remplacées. Continuer ?', false)) {
             return Command::SUCCESS;
         }
 
         $this->vider();
+        $this->em->clear(); // rien de l'ancienne base ne reste en mémoire
         $this->charger();
         $io->success('Données de démonstration chargées. Connexion : choisir une personne sur /connexion.');
 
         return Command::SUCCESS;
+    }
+
+    /** Ce qui n'est pas de la démonstration : personnes ajoutées, modifications enregistrées dans l'outil. */
+    private function vraiesDonnees(): string
+    {
+        $autres = array_filter($this->em->getRepository(Personne::class)->findAll(), static fn (Personne $p) => !\in_array($p->getLoginCas(), array_column(self::PERSONNES, 0), true));
+        $modifs = $this->em->getRepository(Modification::class)->count([]);
+
+        return implode(', ', array_filter([
+            $autres ? \count($autres) . ' personne(s) ajoutée(s)' : '',
+            $modifs ? $modifs . ' modification(s) enregistrée(s)' : '',
+        ]));
     }
 
     private function vider(): void
@@ -95,8 +124,12 @@ class DonneesDemoCommand extends Command
         // ---------- organisation ----------
         $iut = (new Composante('IUT de Bayonne Pays Basque'))->setFiltreMesModulesParDefaut(true);
         $info = new Departement($iut, 'Département Informatique');
-        $but = new Formation($iut, 'BUT Informatique', $info);
-        $lp = new Formation($iut, 'LP Développement web', $info);
+        $gea = new Departement($iut, 'Département GEA');
+        $but = (new Formation($iut, 'BUT Informatique', $info))->setType(TypeFormation::But)->setCodeDiplome('MXBINF')->setCodeHyperplanning('BUTINFO');
+        $lp = (new Formation($iut, 'LP Développement web', $info))->setType(TypeFormation::LicencePro)->setCodeDiplome('MXLWEB');
+        $em->persist($gea);
+        $em->persist((new Formation($iut, 'BUT GEA', $gea))->setType(TypeFormation::But)->setCodeDiplome('MXBGEA')->setCodeHyperplanning('BUTGEA'));
+        $em->persist(new Departement($iut, 'Département GIM')); // sans formation : peut être archivé
         $poles = [];
         foreach (['Développement', 'Réseaux et systèmes', 'Données', 'Humanités et gestion'] as $nom) {
             $poles[$nom] = new Pole($but, $nom);
@@ -112,12 +145,7 @@ class DonneesDemoCommand extends Command
 
         // ---------- personnes fictives ----------
         $pers = [];
-        foreach ([
-            ['adurand', 'Alexandra', 'Durand'], ['bmartin', 'Bertrand', 'Martin'], ['cpetit', 'Camille', 'Petit'],
-            ['dleroy', 'Damien', 'Leroy'], ['emoreau', 'Élise', 'Moreau'], ['fgarnier', 'Fabien', 'Garnier'],
-            ['groux', 'Gaëlle', 'Roux'], ['hfournier', 'Hugo', 'Fournier'], ['ilambert', 'Inès', 'Lambert'],
-            ['jnoel', 'Jeanne', 'Noël'],
-        ] as [$login, $prenom, $nom]) {
+        foreach (self::PERSONNES as [$login, $prenom, $nom]) {
             $em->persist($pers[$login] = (new Personne($login, $prenom, $nom))->setCourriel("$login@exemple.fr"));
         }
         $pers['ilambert']->setAdministrateur(true);

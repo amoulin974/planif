@@ -15,6 +15,10 @@ class Departement
     #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'SET NULL')]
     private ?Personne $responsable = null;
 
+    /** Archivé (1.1.6) : n'est plus proposé, ses années passées restent consultables ; on ne supprime pas */
+    #[ORM\Column]
+    private bool $archive = false;
+
     public function __construct(
         #[ORM\ManyToOne, ORM\JoinColumn(nullable: false)]
         private Composante $composante,
@@ -26,6 +30,9 @@ class Departement
     public function getId(): ?int { return $this->id; }
     public function getComposante(): Composante { return $this->composante; }
     public function getNom(): string { return $this->nom; }
+    public function setNom(string $n): static { $this->nom = $n; return $this; }
+    public function isArchive(): bool { return $this->archive; }
+    public function setArchive(bool $v): static { $this->archive = $v; return $this; }
     public function getResponsable(): ?Personne { return $this->responsable; }
     public function setResponsable(?Personne $p): static { $this->responsable = $p; return $this; }
 }
