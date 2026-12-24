@@ -89,6 +89,9 @@ class PersonneController extends AbstractController
         if (!\is_array($corps) || !\is_array($corps['lecture'] ?? null) || !\is_array($corps['modif'] ?? null)) {
             return new JsonResponse(['erreur' => 'Requête incomplète.'], 400);
         }
+        if (isset($corps['annee']) && $corps['annee'] !== $a->getCode()) { // l'année de travail a changé dans un autre onglet
+            return new JsonResponse(['erreur' => 'Vous travaillez maintenant sur ' . $a->getCode() . ' : rechargez la page.'], 409);
+        }
         try {
             $this->fiche->enregistrer($personne, $moi, $a, array_map('strval', $corps['lecture']), array_map('strval', $corps['modif']), isset($corps['admin']) ? (bool) $corps['admin'] : null);
         } catch (\DomainException $e) {

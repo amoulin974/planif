@@ -17,6 +17,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * à partir des droits donnés (affectations) et des modules où la personne enseigne.
  * Les droits descendent l'arborescence : composante › département › formation › pôle › module ;
  * un module commun relève de sa formation porteuse. Pas de cache des droits effectifs (décidé le 21/12/2026).
+ * Une année close est en lecture seule pour tout le monde (T2) : la modification y est toujours refusée.
  * L'administrateur (0.3.6) garde tous les droits, pour l'installation et le dépannage.
  */
 class Droits
@@ -60,12 +61,15 @@ class Droits
     /** Modification de la planification du module par un droit donné (sans compter les modules où l'on enseigne). */
     public function modificationDonnee(Personne $p, Module $m): bool
     {
-        return $p->isAdministrateur() || $this->couvert($p, $m, true);
+        return !$m->getAnnee()->isClose() && ($p->isAdministrateur() || $this->couvert($p, $m, true));
     }
 
     /** Droit donné sur une composante, un département ou une formation, ou au-dessus (1.1.1 à 1.1.6). */
     public function surNoeud(Personne $p, Annee $a, Composante|Departement|Formation $n, bool $modification): bool
     {
+        if ($modification && $a->isClose()) {
+            return false;
+        }
         if ($p->isAdministrateur()) {
             return true;
         }
@@ -114,6 +118,12 @@ class Droits
         }
 
         return false;
+    }
+
+    /** Années où la personne a accès à la planif, de la plus récente à la plus ancienne : celles qu'elle peut choisir (11.1.3). @return list<Annee> */
+    public function anneesAccessibles(Personne $p): array
+    {
+        return array_values(array_filter($this->em->getRepository(Annee::class)->findBy([], ['code' => 'DESC']), fn (Annee $a) => $this->aUnAcces($p, $a)));
     }
 
     private function couvert(Personne $p, Module $m, bool $modification): bool

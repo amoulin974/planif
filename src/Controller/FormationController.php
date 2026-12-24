@@ -24,7 +24,7 @@ class FormationController extends AbstractController
     public function index(): Response
     {
         $etat = $this->organisation->etat($this->moi(), $this->annee());
-        if (!$etat['composantes'] && !$etat['departements'] && !$etat['formations'] && !$etat['admin']) {
+        if (!$etat['composantes'] && !$etat['departements'] && !$etat['formations'] && !$this->moi()->isAdministrateur()) {
             throw $this->createAccessDeniedException('Aucune formation dans votre périmètre.');
         }
 

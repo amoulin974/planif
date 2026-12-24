@@ -7,7 +7,7 @@ def test_une_saisie_est_enregistree_et_retrouvee(ouvrir):
     c = cle(page, 'S49', 'A. Durand', 'TD 1,5 h')
     saisir(page, c, '2')
     enregistre(page)
-    assert page.evaluate('document.activeElement.dataset.cle').startswith('S50|')  # Entrée descend
+    assert page.evaluate('document.activeElement.dataset.cle').startswith('2026-12-07|')  # Entrée descend
     page.reload()
     page.wait_for_selector('input.pm-saisie')
     assert page.input_value(f'input[data-cle="{c}"]') == '2'
@@ -110,8 +110,9 @@ def test_promotion_sans_cours_et_deplacer_vers(ouvrir):
     page.wait_for_selector('tr.pm-absente')
     enregistre(page)
     choix = page.locator('select.pm-deplacer-choix').first
-    choix.select_option('S49')
+    choix.select_option('2026-11-30')  # S49
     page.wait_for_function("document.getElementById('toast').textContent.includes('déplacée')")
+    assert 'de S41 vers S49' in page.inner_text('#toast')
     enregistre(page)
 
 

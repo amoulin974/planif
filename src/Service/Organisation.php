@@ -51,11 +51,12 @@ class Organisation
 
         return [
             'annee' => $a->getCode(),
-            'admin' => $moi->isAdministrateur(),
+            'close' => $a->isClose(),
+            'admin' => $moi->isAdministrateur() && !$a->isClose(),
             'types' => array_column(TypeFormation::cases(), 'value'),
             'composantes' => array_values(array_map(fn (Composante $c) => [
                 'cle' => FicheDroits::cle($c), 'nom' => $c->getNom(), 'archive' => $c->isArchive(),
-                'modif' => $moi->isAdministrateur(),
+                'modif' => $moi->isAdministrateur() && !$a->isClose(),
                 'creer' => $this->droits->surNoeud($moi, $a, $c, true),
             ], array_filter($composantes, fn (Composante $c) => $this->droits->surNoeud($moi, $a, $c, false)))),
             'departements' => array_values(array_map(fn (Departement $d) => [
@@ -102,6 +103,7 @@ class Organisation
     /** Un champ d'une composante, d'un département ou d'une formation. Rend un message à afficher, ou ''. */
     public function modifier(Personne $moi, Annee $a, string $cle, string $champ, string $avant, string $valeur): string
     {
+        $this->ouverte($a);
         $n = $this->noeud($cle);
         $valeur = trim($valeur);
         if ('lieu' === $champ && $n instanceof Formation) {
@@ -165,6 +167,7 @@ class Organisation
     /** @param array<string, string> $v rend la clé du nœud créé */
     public function creer(Personne $moi, Annee $a, string $genre, array $v): string
     {
+        $this->ouverte($a);
         $v = array_map('trim', $v);
         $nom = $v['nom'] ?? '';
         $this->verifierTexte('nom', $nom);
@@ -202,6 +205,7 @@ class Organisation
     /** Archiver ou désarchiver une composante ou un département (1.1.6) ; jamais de suppression. */
     public function archiver(Personne $moi, Annee $a, string $cle, bool $archive): string
     {
+        $this->ouverte($a);
         $n = $this->noeud($cle);
         $this->exiger(!$n instanceof Formation, 'Une formation ne s\'archive pas encore.', 400);
         $this->exiger($archive ? $this->peutRenommer($moi, $a, $n) : $moi->isAdministrateur(), $archive ? 'Vous ne pouvez pas archiver ' . FicheDroits::nom($n) . '.' : 'Seul un administrateur peut désarchiver.');
@@ -257,6 +261,12 @@ class Organisation
         $classe = ['cmp' => Composante::class, 'dep' => Departement::class, 'for' => Formation::class][$genre] ?? null;
 
         return ($classe && ctype_digit($id) ? $this->em->find($classe, (int) $id) : null) ?? throw new Refus('Élément introuvable : rechargez la page.', 404);
+    }
+
+    /** Année close : tout est en lecture seule (T2), même pour l'administrateur. */
+    private function ouverte(Annee $a): void
+    {
+        $this->exiger(!$a->isClose(), 'Année ' . $a->getCode() . ' close : lecture seule. Travaillez sur une autre année pour modifier.');
     }
 
     private function exiger(bool $vrai, string $sinon, int $statut = 403): void

@@ -11,6 +11,7 @@
     <section class="acces" aria-labelledby="acces-titre">
         <h1 id="acces-titre">Vous n'avez pas encore accès à la planif</h1>
         <p>Votre identifiant <code>{{ app.user.loginCas }}</code> est reconnu, mais aucun droit ni aucun module ne vous est attribué{% if annee %} pour {{ annee.code }}{% endif %}.</p>
+        {% if autres %}<p>Vous avez accès à {{ autres|map(a => a.code)|join(', ') }}&nbsp;: <a href="{{ path('annee') }}">choisir l'année sur laquelle travailler</a>.</p>{% endif %}
         <div class="acces-contact">
         {% if departements %}
             <p><strong>Pour obtenir un accès, adressez-vous au responsable de votre département</strong> :</p>

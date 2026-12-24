@@ -104,7 +104,7 @@
     function dessiner(focus) {
         if (!noeud(sel)) { sel = depart(); if (sel) [...parents(sel), sel].forEach((x) => ouverts.add(x)); }
         const ro = !S.admin && !S.lieux.length && !S.formations.some((f) => f.modif);
-        $('b-ro').hidden = !ro; $('b-ro').textContent = `ⓘ Lecture seule${N}: vous n'avez la modification sur aucune formation.`;
+        $('b-ro').hidden = !ro; $('b-ro').textContent = `ⓘ Lecture seule${N}: ${S.close ? `l'année ${S.annee} est close` : 'vous n\'avez la modification sur aucune formation'}.`;
         $('quitter').hidden = true;
         arbre(); pied(); $('contenu').innerHTML = detail(); message();
         if (focus) document.querySelector(focus)?.focus({preventScroll: focus.startsWith('#arbre')});

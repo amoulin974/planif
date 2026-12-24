@@ -32,7 +32,9 @@ class SemainePromotion
     public function getId(): ?int { return $this->id; }
     public function getPromotion(): Promotion { return $this->promotion; }
     public function getLundi(): \DateTimeImmutable { return $this->lundi; }
-    /** Numéro de semaine ISO : « S41 » */
+    /** Clé technique : la date du lundi, seule sûre dans une année de plus de 52 semaines */
+    public function getCle(): string { return $this->lundi->format('Y-m-d'); }
+    /** Numéro de semaine ISO, pour l'affichage : « S41 » */
     public function getNumero(): string { return 'S' . (int) $this->lundi->format('W'); }
     public function aCours(): bool { return $this->cours; }
     public function getNote(): ?string { return $this->note; }
