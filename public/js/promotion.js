@@ -190,7 +190,7 @@
     // semestre et étape choisis : l'entête change, la page se recharge et garde le message avec « Annuler »
     const recharger = (r) => { try { sessionStorage.setItem('planif-promo-message', JSON.stringify([S.id, r.message, r.annuler])); } catch (e) { /* stockage indisponible */ } location.reload(); };
     $('completer')?.addEventListener('click', async () => {
-        const c = $('i-etape'); if (!c.value) { c.focus(); return; } const [s, etape] = c.value.split('|'), b = $('completer'); b.disabled = true;
+        const c = $('i-etape'); if (!c.value) { toast('Choisissez une étape dans la liste.'); c.focus(); return; } const [s, etape] = c.value.split('|'), b = $('completer'); b.disabled = true;
         const r = await demander('completer', {id: page, s, etape}); b.disabled = false; if (r.ok) recharger(r); else toast(r.erreur);
     });
 

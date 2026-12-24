@@ -226,3 +226,36 @@ def test_annee_changee_dans_un_autre_onglet(ouvrir):
     page.press('tr[data-promo] .fo-eff >> nth=0', 'Tab')
     page.wait_for_selector('.fo-err')
     assert 'Vous travaillez maintenant sur 2026-2027' in texte(page, '.fo-err')
+
+
+def test_etape_a_choisir_apres_la_mise_a_jour(ouvrir):
+    """Base mise à jour : une seule étape « à préciser », dont le public n'est pas celui de la promotion. L'écran dit ce qui manque et ne se tait jamais."""
+    import sqlite3
+    from conftest import BASE
+    page = ouvrir('dleroy')
+    with sqlite3.connect(BASE) as cx:
+        cx.execute("UPDATE promotion SET etape_id = NULL WHERE nom_court = 'S1 FI'")
+        mid, = cx.execute("SELECT maquette_id FROM choix_maquette WHERE semestre = 1").fetchone()
+        for i, sem in cx.execute('SELECT id, semestres FROM etape WHERE maquette_id = ?', (mid,)).fetchall():
+            if '1' in sem:
+                cx.execute("UPDATE etape SET modalite = 'commune', parcours = NULL WHERE id = ?", (i,))
+    but(page, 1)
+    page.click('#arbre [data-n^="for-"]:has-text("BUT Informatique")')
+    ligne = 'tr[data-promo]:has-text("BUT Info S1 initial")'
+    assert 'étape à choisir' in texte(page, ligne) and 'aucune' not in texte(page, ligne)
+    page.click(f'{ligne} button:has-text("étape à choisir")')
+    assert page.input_value('[data-etape]') != ''  # la seule possible est choisie d'office
+    page.select_option('[data-etape]', '')
+    page.click('[data-pa="completer"]')
+    page.wait_for_selector('.en-sous .en-err')
+    assert 'Choisissez une étape' in texte(page, '.en-sous .en-err')
+    # un refus du serveur s'affiche à côté du bouton
+    with sqlite3.connect(BASE) as cx:
+        cx.execute("UPDATE promotion SET etat = 'verrouillée' WHERE nom_court = 'S1 FI'")
+    page.click('[data-pa="completer"]')
+    page.wait_for_function("document.querySelector('.en-sous .en-err')?.textContent.includes('verrouillée')")
+    with sqlite3.connect(BASE) as cx:
+        cx.execute("UPDATE promotion SET etat = 'fermée' WHERE nom_court = 'S1 FI'")
+    page.click('[data-pa="completer"]')
+    attendre(page, '#message', 'complétée')
+    assert 'étape à choisir' not in texte(page, ligne)

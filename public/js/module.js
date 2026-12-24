@@ -1061,7 +1061,19 @@
         return coupe ? '⛔ Connexion perdue : la saisie est suspendue.' : lecture === 'close' ? 'ⓘ Année close : lecture seule.' : $('b-lecture').textContent || 'ⓘ Lecture seule.';
     }
 
+    // taper avec plusieurs cases sélectionnées : la valeur validée va dans toutes ces cases (demandé le 24/12/2026)
+    let aRemplir = null;
+    function remplirCases(cles, n) {
+        const snap = photo(), lot = cles.filter((c) => inputDe(c) && !inputDe(c).readOnly && (v[c] || 0) !== n).map((c) => ({cle: c, avant: v[c] || 0}));
+        cles.forEach((c) => { const i = inputDe(c); if (i && !i.readOnly) i.value = affiche(n); });
+        if (!lot.length) return;
+        lot.forEach(({cle}) => { if (n) v[cle] = n; else delete v[cle]; aVider.delete(cle); envoyer(cle); });
+        journal.push({lot});
+        calculer(); majCellule();
+        toast(`${pluriel(cles.length, 'case remplie', 'cases remplies')}${N}: ${affiche(n) || 'vide'}.`, snap);
+    }
     function valider(el) {
+        const cles = aRemplir; aRemplir = null;
         if (el.readOnly) { el.dataset.mode = ''; return true; }
         const cle = el.dataset.cle, avant = v[cle] || 0, brut = el.value.trim();
         if (conflit && conflit.cle === cle) conflit = null;
@@ -1078,6 +1090,11 @@
         }
         el.dataset.mode = '';
         el.value = affiche(n);
+        if (cles) {
+            remplirCases(cles, n);
+            if (n % 1 !== 0) message(`⛔ ${affiche(n)} séance : un nombre non entier bloque l'export vers Hyperplanning.`, 'bloquant', true);
+            return true;
+        }
         if (n === avant) return true;
         if (n) v[cle] = n; else delete v[cle];
         if (incoherente(cle)) message(`⚠ ${pluriel(details[cle].grp.length, 'groupe coché', 'groupes cochés')} pour ${pluriel(n, 'séance', 'séances')}${N}: vérifiez les groupes dans le détail.`, 'attention', true);
@@ -1089,6 +1106,7 @@
         return true;
     }
     function annulerSaisie(el) {
+        if (aRemplir) { aRemplir = null; message('', ''); }
         el.value = affiche(v[el.dataset.cle] || 0); el.dataset.mode = ''; el.select();
         if (conflit && conflit.cle === el.dataset.cle) { conflit = null; message('', ''); }
     }
@@ -1310,6 +1328,7 @@
             case 'Enter':
                 e.preventDefault();
                 if (!estCase) { ouvrirDetail(); return; }
+                if (aRemplir) { if (valider(el)) { el.select(); marquerSelection(); } return; } // la sélection reste, pour voir le résultat
                 bouger(e.shiftKey ? -1 : 1, 0); return;
             case 'Tab': {
                 let nc = c + (e.shiftKey ? -1 : 1), nr = r;
@@ -1340,7 +1359,10 @@
         if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
             if (!estCase) { e.preventDefault(); return; }
             if (el.readOnly) { e.preventDefault(); message(esc(lectureSeuleTexte()), 'info'); return; }
-            if (deselect()) majCellule(); // taper ne vise que la case active
+            if (!mode && multi() && clesSelection().includes(el.dataset.cle)) {
+                aRemplir = clesSelection();
+                message(`ⓘ ${aRemplir.length} cases sélectionnées${N}: <kbd>Entrée</kbd> met cette valeur dans toutes. <kbd>Échap</kbd> annule.`, 'info');
+            } else if (!aRemplir && deselect()) majCellule();
             if (!mode) { el.value = ''; el.dataset.mode = 'saisie'; } // taper remplace la valeur
         }
     });
@@ -1355,6 +1377,12 @@
     function annulerDerniere() {
         const d = journal.pop();
         if (!d) { message('ⓘ Aucune de vos saisies à annuler.', 'info'); return; }
+        if (d.lot) {
+            d.lot.forEach(({cle, avant}) => { if (avant) v[cle] = avant; else delete v[cle]; const i = inputDe(cle); if (i) i.value = affiche(avant); envoyer(cle); });
+            calculer(); majCellule();
+            message(`ⓘ Annulé${N}: ${pluriel(d.lot.length, 'case revient à sa valeur précédente', 'cases reviennent à leur valeur précédente')}.`, 'info', true);
+            return;
+        }
         if (d.avant) v[d.cle] = d.avant; else delete v[d.cle];
         const inp = inputDe(d.cle); if (inp) inp.value = affiche(d.avant);
         envoyer(d.cle); calculer();

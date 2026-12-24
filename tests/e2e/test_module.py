@@ -249,3 +249,37 @@ def test_un_nom_saisi_ne_devient_jamais_du_html(ouvrir):
     page.locator('#promos button').first.evaluate('(b) => b.click()')
     assert page.locator('img[src="x"]').count() == 0
     assert page.erreurs == []
+
+
+def test_saisie_dans_plusieurs_cases(ouvrir):
+    """Taper avec plusieurs cases sélectionnées remplit toute la sélection ; Échap n'enregistre rien ; l'ensemble s'annule d'un coup."""
+    import re
+    page = ouvrir('dleroy')
+    prem = page.locator('input.pm-saisie[data-c="0"]:not([readonly])').first
+    prem.click()
+    for _ in range(3):
+        page.keyboard.press('Shift+ArrowDown')
+    cases = page.locator('td.pm-sel input.pm-saisie')
+    assert cases.count() == 4
+    cles = [cases.nth(i).get_attribute('data-cle') for i in range(4)]
+    lire = lambda: [page.input_value(f'input[data-cle="{c}"]') for c in cles]
+    avant = lire()
+    page.keyboard.type('7')
+    assert '4 cases sélectionnées' in page.inner_text('#cel-msg').replace('\u00a0', ' ')
+    page.keyboard.press('Escape')
+    assert lire() == avant
+    page.keyboard.type('7')
+    page.keyboard.press('Enter')
+    assert lire() == ['7'] * 4 and page.locator('td.pm-sel').count() == 4
+    enregistre(page)
+    page.reload()
+    page.wait_for_selector('input.pm-saisie')
+    assert lire() == ['7'] * 4
+    # quitter par une flèche remplit aussi ; Ctrl+Z annule l'ensemble
+    page.click(f'input[data-cle="{cles[0]}"]')
+    page.click(f'input[data-cle="{cles[3]}"]', modifiers=['Shift'])
+    page.keyboard.type('5')
+    page.keyboard.press('ArrowRight')
+    assert lire() == ['5'] * 4
+    page.keyboard.press('Control+z')
+    assert lire() == ['7'] * 4

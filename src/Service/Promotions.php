@@ -288,8 +288,10 @@ class Promotions
             $c ? $c->setMaquette($m) : $this->em->persist(new ChoixMaquette($f, $a, $s, $m));
             $this->acces->noter($moi, $a, $cle, $f->getNom(), "maquette S$s", $actuel ? $this->em->find(Maquette::class, (int) $actuel)->getNom() : null, $m->getNom());
             $this->em->flush();
+            $sans = \count(array_filter($promos, static fn (Promotion $p) => !$p->getEtape()));
 
-            return ['message' => "Semestre $s : maquette " . self::an($m) . ($plan['passent'] ? ', pour ses promotions aussi' : '') . '.' . $this->suite($plan),
+            return ['message' => "Semestre $s : maquette " . self::an($m) . ($plan['passent'] ? ', pour ses promotions aussi' : '') . '.' . $this->suite($plan)
+                    . ($sans ? ' Il reste à choisir l\'étape de ' . (1 === $sans ? 'sa promotion' : "$sans promotions") . '.' : ''),
                 'annuler' => $this->garderChoix($moi, $f, $a, [$s => $actuel], [$s => $valeur], $photo)];
         });
     }
@@ -431,9 +433,13 @@ class Promotions
         $f = $p->getFormation();
         $r = [];
         foreach ($this->publics($f, $this->choix($f, $p->getAnnee()), $this->promotions($f, $p->getAnnee())) as $x) {
-            if (!$x['existe']) {
+            if (!$x['existe'] && (!$p->getSemestre() || $x['s'] === $p->getSemestre())) { // semestre connu : seules ses étapes
                 $r[] = ['valeur' => $x['s'] . '|' . $x['etape'], 'libelle' => "S{$x['s']}, {$x['etapeNom']}" . ($x['recouvre'] ? " (recouvre {$x['recouvre']})" : ''), 'propose' => $x['completer'] === $p->getId()];
             }
+        }
+
+        if (1 === \count($r)) {
+            $r[0]['propose'] = true;
         }
 
         return $r;

@@ -108,5 +108,6 @@ Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app
 
 Page `/connexion`, trois façons de se connecter :
 - **CAS de l'université** (0.1.1) : prévu, désactivé (`APP_CAS=0`) tant que le CAS n'est pas joignable depuis l'hébergement ; `/connexion/cas` l'explique et renvoie vers la connexion.
+- **Statuts** : `php bin/console app:statuts` crée les onze statuts de la v1 pour les années non closes ; se relance sans rien écraser.
 - **Compte local** : identifiant et mot de passe (`ConnexionLocaleAuthenticator`) ; seule l'empreinte du mot de passe est enregistrée (`personne.mot_de_passe`, hachage « auto » de Symfony) ; même message pour un identifiant inconnu et un mauvais mot de passe ; 5 essais manqués pour un identifiant depuis une adresse bloquent 15 minutes (pool de cache `cache.connexion`). Les comptes se créent sur le serveur : `php bin/console app:compte-local <identifiant>` (demande prénom, nom et courriel pour une nouvelle personne, puis le mot de passe sans l'afficher, 12 caractères au moins) ; `--administrateur` pour la première administratrice ou le premier administrateur, `--retirer` pour fermer le compte local.
 - **Démonstration** (`APP_DEMO=1`) : choix d'une personne fictive, sans mot de passe.
