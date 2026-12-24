@@ -10,3 +10,5 @@ framework:
             - formations
             - modules
             - annees
+            - enseignants
+            - referentiels
