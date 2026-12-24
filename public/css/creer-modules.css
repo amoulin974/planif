@@ -1,0 +1,14 @@
+/* Créer des modules (UC-21) et supprimer un module (3.3.1). Complète saisie.css, iteration3.css, liste-modules.css et module.css. */
+.lm-creer { display: inline-flex; align-items: center; margin-left: auto; text-decoration: none; }
+.lm > .message { margin-left: 0; margin-right: 0; }
+.message.info { background: var(--pl-info-fond); border-color: var(--pl-info-bord); color: var(--pl-info); }
+.i3 .i3-lot table { width: 100%; }
+.i3 .lm-table .cm-nom { white-space: normal; min-width: 220px; }
+.i3 .lm-table .cm-choix { white-space: normal; } .i3 .lm-table .cm-choix select { max-width: 270px; }
+.i3 .lm-table .en-sous td { height: auto; }
+.suppr { width: min(520px, calc(100vw - 32px)); padding: var(--pl-espace-4); border: 1px solid var(--pl-bloquant-bord); border-radius: var(--pl-rayon-m); background: var(--pl-surface); color: var(--pl-texte); font-size: var(--pl-police-taille-s); }
+.suppr::backdrop { background: var(--pl-texte); opacity: .35; }
+.suppr h2 { margin: 0; font-size: var(--pl-police-taille-l); } .suppr h2:focus { outline: none; }
+.suppr p { margin: var(--pl-espace-2) 0; } .suppr ul { margin: var(--pl-espace-2) 0; padding-left: var(--pl-espace-5); }
+.suppr-bas { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--pl-espace-2); margin-top: var(--pl-espace-4); }
+.pm-err-suppr { color: var(--pl-bloquant); font-weight: var(--pl-police-graisse-moyenne); }

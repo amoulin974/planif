@@ -1,0 +1,34 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Créer des modules — La planif{% endblock %}
+
+{% block stylesheets %}
+{% for f in ['module', 'liste-modules', 'saisie', 'iteration3', 'creer-modules'] %}<link rel="stylesheet" href="{{ asset('css/' ~ f ~ '.css') }}">
+{% endfor %}
+{% endblock %}
+
+{% block body %}
+{# Modules › Créer : les modules d'un semestre depuis la maquette (UC-21 ; 3.2.1 à 3.2.3), repris du wireframe /wireframes/creer-modules de l'analyse. #}
+<main class="pm lm en i3" id="ecran">
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+    <header class="lm-tete">
+        <h1 id="titre" tabindex="-1">Créer des modules <span class="lm-annee">{{ etat.annee }}</span></h1>
+        <span class="pm-etat" id="etat" role="status"></span>
+        <span class="en-actions"><a class="pm-btn" href="{{ path('modules') }}">Liste des modules</a></span>
+    </header>
+    <div class="pm-bandeau info" id="message" hidden></div>
+    <p class="pm-sr" id="annonce" role="status"></p>
+    <div id="contenu"></div>
+</main>
+
+<script type="application/json" id="donnees">{{ {
+    etat: etat,
+    jeton: csrf_token('modules'),
+    urls: {page: path('modules_creer'), etat: path('modules_creer_etat'), creer: path('modules_creer_lot'), hors: path('modules_creer_hors'), jumeau: path('modules_creer_jumeau'), annuler: path('modules_creer_annuler'), liste: path('modules'), formations: path('formations')},
+}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}
+<script src="{{ asset('js/commun.js') }}"></script>
+<script src="{{ asset('js/creer-modules.js') }}"></script>
+{% endblock %}

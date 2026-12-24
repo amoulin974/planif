@@ -344,7 +344,7 @@ class EtatModule
         foreach ($m->getElements() as $me) {
             $el = $me->getElement();
             $autres = array_map(fn (Module $mod) => [
-                'nom' => $el->getCode() . ' — ' . $mod->getNomUsuel(),
+                'nom' => ($el->getCode() ? $el->getCode() . ' — ' : '') . $mod->getNomUsuel(),
                 'url' => $this->url->generate('module', ['id' => $mod->getId()]),
                 'heures' => (object) $this->heures->heuresSurElement($mod, $el),
             ], $this->heures->autresModules($me));

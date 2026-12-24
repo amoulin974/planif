@@ -120,6 +120,7 @@
     const charge = (s) => {
         let h = 0;
         Object.entries(v).forEach(([c, n]) => { const [ss, , ty] = c.split('|'); const t = typeDe(Number(ty)); if (ss === s && t && n) h += n * t.duree / t.groupes; });
+        if (identite.horsPresence) h = 0; // hors présence des élèves : ne compte pas dans leur charge (4.1.1)
         return {module: h, total: (autresModules[s] ?? 0) + h};
     };
     function annoncer(texte, fort) {
@@ -328,7 +329,10 @@
             const E = await appel('etat', {actif});
             if (coupe) reconnecte();
             fusionner(E, force === true);
-        } catch (e) { if (e.reseau) coupure(); }
+        } catch (e) {
+            if (e.reseau) coupure();
+            else if (e.statut === 404 && lecture !== 'module supprimé') { lecture = 'module supprimé'; lectureAide = 'Quelqu\'un vient de le supprimer : revenez à la liste des modules.'; attente.clear(); tout(); } // 3.3.1
+        }
     }
     function fusionner(E, toutRecharger) {
         presents = E.presence; dessinerAvatars();
@@ -657,11 +661,11 @@
         $('id-couleur').value = identite.couleur; $('pastille-couleur').style.background = identite.couleur;
         $('id-hors').checked = identite.horsPresence;
         $('elements').innerHTML = identite.elements.map((el) => `<tr><td>${esc(el.maquette)}${el.porteuse ? ' <span class="pm-badge">porteuse</span>' : ''}</td><td>${esc(el.code)} ${esc(el.libelle)}</td>
-            <td><select class="pm-ctrl" data-me="${el.id}" aria-label="Code Apogée de l'élément ${esc(el.code)}">${el.codes.map((c) => `<option ${c === el.codeApogee ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></td></tr>`).join('')
+            <td>${!el.codes.length ? '<span class="pm-discret">aucun code dans la maquette</span>' : ''}<select${el.codes.length ? '' : ' hidden'} class="pm-ctrl" data-me="${el.id}" aria-label="Code Apogée de l'élément ${esc(el.code)}">${el.codes.includes(el.codeApogee) ? '' : `<option value="${esc(el.codeApogee)}" selected>${el.codeApogee ? esc(el.codeApogee) : 'à choisir'}</option>`}${el.codes.map((c) => `<option ${c === el.codeApogee ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></td></tr>`).join('')
             || '<tr><td colspan="3" class="pm-discret">Module hors maquette (aucun élément)</td></tr>';
         $('elements').querySelectorAll('[data-me]').forEach((x) => x.addEventListener('change', () => { identite.elements.find((el) => String(el.id) === x.dataset.me).codeApogee = x.value; enregistrerSimple(); }));
         $('maq-libelle').innerHTML = `Maquette ${esc(ELEMENTS[0]?.code ?? '')} (h étudiant) <span class="pm-ref">3.6</span>`;
-        document.title = `${identite.code} — ${identite.nomUsuel} — La planif`;
+        document.title = `${identite.code ? identite.code + ' — ' : ''}${identite.nomUsuel} — La planif`;
     }
     $('id-usuel').addEventListener('input', (e) => { $('titre').textContent = `${identite.code ? identite.code + ' — ' : ''}${e.target.value.trim() || identite.nomOfficiel}`; });
     $('id-usuel').addEventListener('change', (e) => { const x = e.target.value.trim(); if (!x) { e.target.value = identite.nomUsuel; return; } identite.nomUsuel = x; enregistrerSimple(); });
@@ -701,6 +705,7 @@
     });
     // liens d'un onglet vers un autre (« → Le cocher pour les enseignants »)
     $('entete-corps').addEventListener('click', (e) => { const b = e.target.closest('[data-vers]'); if (b) ouvrirOnglet(b.dataset.vers); });
+    $('b-types').addEventListener('click', (e) => { if (e.target.closest('[data-vers]')) ouvrirOnglet('types', true); });
     // pastille sur l'onglet qui contient un blocage : texte en plus de la couleur, nom accessible complet
     function pastillesOnglets() {
         const n = types.filter((t) => t.sansDecoupage).length;
@@ -736,7 +741,8 @@
             const n = cols.filter((c) => c.e === e).length;
             if (n) h += `<th colspan="${n}" scope="colgroup" class="pm-ens pm-bloc${e.id === SANS ? ' sans' : e.id === POURVOIR ? ' pourvoir' : ''}" data-ens="${e.id}" title="${esc(e.complet || e.nom)}">${e.id === POURVOIR ? '⛔ ' : ''}${esc(e.nom)}</th>`;
         });
-        h += `<th colspan="${types.length}" scope="colgroup" class="pm-calc pm-bloc" title="Séances de la semaine divisées par le nombre de groupes : chaque groupe doit avoir le même nombre">Séances par groupe</th>
+        // sans type (encadrement, module hors maquette) : pas de colonnes de calcul
+        h += `${types.length ? `<th colspan="${types.length}" scope="colgroup" class="pm-calc pm-bloc" title="Séances de la semaine divisées par le nombre de groupes : chaque groupe doit avoir le même nombre">Séances par groupe</th>` : ''}
               <th rowspan="2" scope="col" class="pm-remcol pm-bloc">Remarques<button type="button" class="pm-poignee" id="poignee-rem" aria-label="Largeur de la colonne Remarques : flèches gauche et droite" title="Glisser pour élargir ou réduire la colonne Remarques"></button></th>
               <th rowspan="2" scope="col" class="pm-charge" title="Charge de la promotion, tous modules : heures étudiant de la semaine">Charge promo<br><span class="pm-unite">${plafondCommun() ? `h / ${fmt(plafondCommun())}` : 'h'}</span></th></tr><tr>`;
         cols.forEach((c, i) => { h += `<th scope="col" class="pm-type${debutBloc(i) ? ' pm-bloc' : ''}" data-type="${esc(c.t.type)}" style="--pm-teinte: ${teinte(c.t)}" data-c="${i}" data-ens="${c.e.id}" title="${esc(c.e.complet || c.e.nom)} — ${esc(libType(c.t))} — salle par défaut : ${esc(c.t.salle)}">${esc(libType(c.t))}</th>`; });
@@ -922,7 +928,7 @@
             });
             return {el, promosEl, natures, ce, lignes, nonComptes: types.filter((t) => t.sansDecoupage).map(libType)};
         });
-        const tot = $('totaux'); tot.innerHTML = bilanMaquette.length ? '' : '<span class="pm-pastille neutre">Module hors maquette</span>';
+        const tot = $('totaux'); tot.innerHTML = bilanMaquette[0]?.lignes.length ? '' : `<span class="pm-pastille neutre">${bilanMaquette.length ? 'Sans heures étudiant dans la maquette' : 'Module hors maquette'}</span>`;
         const ouvertMaq = !$('maq-panneau').hidden;
         (bilanMaquette[0]?.lignes ?? []).forEach((l) => {
             const b = document.createElement('button'); b.type = 'button';
@@ -1772,6 +1778,7 @@
         $('b-annee').hidden = !autreAnnee;
         $('b-annee').innerHTML = autreAnnee ? `Vous travaillez sur <strong>${esc(autreAnnee)}</strong>, pas sur l'année en cours.` : '';
         $('b-lecture').hidden = !lecture;
+        $('b-types').hidden = !!types.length;
         $('b-lecture').textContent = lecture ? `ⓘ Lecture seule${N}: ${lecture}. ${lectureAide}` : '';
         dessinerIdentite(); dessinerAvatars();
         majGroupes(); dessinerPromos(); dessinerTypes(); dessinerEnseignants(); resume();

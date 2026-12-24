@@ -1,8 +1,8 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}{{ module.code }} — {{ module.nomUsuel }} — La planif{% endblock %}
+{% block title %}{{ module.code ? module.code ~ ' — ' }}{{ module.nomUsuel }} — La planif{% endblock %}
 
-{% block stylesheets %}<link rel="stylesheet" href="{{ asset('css/module.css') }}">{% endblock %}
+{% block stylesheets %}<link rel="stylesheet" href="{{ asset('css/module.css') }}"><link rel="stylesheet" href="{{ asset('css/creer-modules.css') }}">{% endblock %}
 
 {# Écran d'un module (UC-4), repris du wireframe de l'analyse (/wireframes/module) : même structure, mêmes comportements.
    Les données arrivent en JSON (EtatModule) ; chaque case s'enregistre seule, avec son numéro de version (T1). #}
@@ -13,10 +13,10 @@
     <div class="pm-collant" id="collant">
         <div class="pm-bandeau annee" id="b-annee" hidden></div>
         <header class="pm-barre">
-            <nav class="pm-fil-app" aria-label="Fil d'Ariane"><a href="{{ path('modules') }}" title="Revenir à la liste des modules, avec ses filtres">Modules</a> <span aria-hidden="true">›</span> <span aria-current="page">{{ module.code }}</span></nav>
+            <nav class="pm-fil-app" aria-label="Fil d'Ariane"><a href="{{ path('modules') }}" title="Revenir à la liste des modules, avec ses filtres">Modules</a> <span aria-hidden="true">›</span> <span aria-current="page">{{ module.code ?: module.nomUsuel }}</span></nav>
             <div class="pm-barre-l1">
                 <span class="pm-couleur" id="pastille-couleur" title="Couleur du module"></span>
-                <h1 id="titre">{{ module.code }} — {{ module.nomUsuel }}</h1>
+                <h1 id="titre">{{ module.code ? module.code ~ ' — ' }}{{ module.nomUsuel }}</h1>
                 <span class="pm-badge" id="porteuse-badge" title="La formation porteuse détient les droits et le budget du module">{{ module.formationPorteuse.nom }}</span>
                 <span class="pm-etat" id="etat" role="status"></span>
                 <span class="pm-avatars" id="avatars"></span>
@@ -65,6 +65,7 @@
         </header>
         <section class="pm-maquette" id="maq-panneau" aria-labelledby="maq-titre" tabindex="-1" hidden></section>
         <div class="pm-bandeau info" id="b-lecture" hidden></div>
+        <div class="pm-bandeau info" id="b-types" hidden>ⓘ Ce module n'a pas de type de séance. Pour y placer des séances, <button type="button" class="pm-lien" data-vers="types">ouvrez «&nbsp;Types de séance&nbsp;»</button> dans l'entête.</div>
         <div class="pm-bandeau bloquant" id="b-coupe" hidden></div>
         <div class="pm-bandeau succes" id="b-reco" hidden></div>
     </div>
@@ -99,6 +100,7 @@
                     <thead><tr><th scope="col">Maquette</th><th scope="col">Élément</th><th scope="col">Code Apogée</th></tr></thead>
                     <tbody id="elements"></tbody>
                 </table>
+                {% if supprimer %}<p><button type="button" class="pm-btn pm-petit pm-danger" id="suppr-btn" aria-haspopup="dialog">Supprimer ce module…</button></p>{% endif %}
             </section>
             <section role="tabpanel" id="pan-promos" aria-labelledby="ong-promos" tabindex="0" hidden>
                 <p class="pm-onglet-ref"><span class="pm-ref">3.4.5</span></p>
@@ -180,6 +182,15 @@
     <div class="pm-sr" id="annonce-forte" aria-live="assertive"></div>
 </main>
 
+{# supprimer le module (3.3.1) : la confirmation montre ce qui serait perdu, lu au moment de l'ouvrir #}
+{% if supprimer %}<dialog class="suppr" id="suppr" aria-labelledby="suppr-titre" data-perte="{{ path('module_suppression', {id: module.id}) }}" data-supprimer="{{ path('module_supprimer', {id: module.id}) }}" data-liste="{{ path('modules') }}" data-jeton="{{ csrf_token('modules') }}">
+    <h2 id="suppr-titre" tabindex="-1">Supprimer {{ module.code ? module.code ~ ' — ' }}{{ module.nomUsuel }}&nbsp;?</h2>
+    <p class="pm-discret">{{ module.promotions|map(p => p.nomCourt)|join(', ') }}, {{ module.annee.code }}</p>
+    <div id="suppr-perte"></div>
+    <p class="pm-err-suppr" id="suppr-err" role="alert" hidden></p>
+    <div class="suppr-bas"><button type="button" class="pm-btn" id="suppr-non">Garder le module</button><button type="button" class="pm-btn pm-danger" id="suppr-oui" disabled>Supprimer définitivement</button></div>
+</dialog>{% endif %}
+
 <script type="application/json" id="donnees">{{ {
     etat: etat,
     jeton: csrf_token('module'),
@@ -192,4 +203,4 @@
 }|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
 {% endblock %}
 
-{% block javascripts %}<script src="{{ asset('js/module.js') }}"></script>{% endblock %}
+{% block javascripts %}<script src="{{ asset('js/module.js') }}"></script>{% if supprimer %}<script src="{{ asset('js/supprimer-module.js') }}"></script>{% endif %}{% endblock %}
