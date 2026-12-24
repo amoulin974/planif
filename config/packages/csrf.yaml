@@ -8,3 +8,5 @@ framework:
             - module
             - droits
             - formations
+            - enseignants
+            - referentiels

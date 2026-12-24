@@ -30,7 +30,7 @@ class EnregistrementModule
     /** Identifiants provisoires donnés par le navigateur aux types et enseignants qu'il crée */
     public const PROVISOIRE = 1000000;
 
-    public function __construct(private readonly EntityManagerInterface $em, private readonly EtatModule $etat)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly EtatModule $etat, private readonly Enseignants $enseignants)
     {
     }
 
@@ -296,6 +296,8 @@ class EnregistrementModule
             }
             if ($pers) {
                 $dejaPersonnes[$pers->getId()] = true;
+                // une personne extérieure à la formation y est ajoutée pour l'année (3.4.4)
+                $this->enseignants->rendreDisponible($moi, $pers, $m->getFormationPorteuse(), $m->getAnnee());
             }
             $e = $eid < self::PROVISOIRE ? $this->enseignant($m, $eid) : null;
             if (!$e) {

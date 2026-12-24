@@ -1,0 +1,45 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Enseignants — La planif{% endblock %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">
+<link rel="stylesheet" href="{{ asset('css/saisie.css') }}">
+<link rel="stylesheet" href="{{ asset('css/enseignants.css') }}">
+{% endblock %}
+
+{% block body %}
+{# Services › Enseignants (UC-17 ; 1.4.1 à 1.4.5), repris du wireframe /wireframes/enseignants de l'analyse :
+   saisie dans la ligne, enregistrée case par case ; chercher avant de créer ; reprise de l'année précédente. #}
+<main class="pm lm en" id="en">
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+    <header class="lm-tete">
+        <h1 id="titre" tabindex="-1">Enseignants <span class="lm-annee">{{ etat.annee }}</span></h1>
+        <span class="pm-etat" id="etat" role="status"></span>
+        <span class="en-actions" id="actions"></span>
+    </header>
+    <section class="en-avis" id="avis" aria-labelledby="avis-titre" hidden></section>
+    <div class="pm-bandeau info" id="message" role="status" hidden></div>
+    <div id="panneau"></div>
+    <div id="contenu">
+        <form class="lm-filtres" id="filtres" role="search" aria-label="Filtrer les enseignants" autocomplete="off">
+            <label>Formation <select id="f-form"></select></label>
+            <label class="lm-cherche">Chercher <input type="search" id="f-texte" placeholder="nom ou identifiant"></label>
+            <label>Statut <select id="f-statut"></select></label>
+            <label class="en-case"><input type="checkbox" id="f-inc"> À compléter</label>
+        </form>
+        <div class="lm-actifs" id="barre"><span class="pm-discret" id="compte" role="status"></span><span id="note" class="pm-discret"></span></div>
+        <div class="lm-boite" id="boite"></div>
+        <p class="pm-discret en-note">Statut, décharge et rattachement valent pour l'année, dans toutes les formations&nbsp;; le code Hyperplanning, pour toutes les années. Figurer dans cette liste ne donne aucun droit&nbsp;: on enseigne dans les modules où l'on est choisi.{% if etat.formations|filter(f => f.modif)|length %} <a href="{{ path('personnes') }}">Gérer les droits</a>{% endif %}</p>
+    </div>
+</main>
+
+<script type="application/json" id="donnees">{{ {
+    etat: etat,
+    jeton: csrf_token('enseignants'),
+    urls: {champ: path('enseignants_champ'), fiche: path('enseignants_fiche'), chercher: path('enseignants_chercher'), ajouter: path('enseignants_ajouter'), reprendre: path('enseignants_reprendre'), creer: path('enseignants_creer'), retirer: path('enseignants_retirer'), avis: path('enseignants_avis'), modules: path('modules')},
+}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/commun.js') }}"></script><script src="{{ asset('js/enseignants.js') }}"></script>{% endblock %}

@@ -20,7 +20,8 @@ class ConnexionController extends AbstractController
         if ($this->getUser()) {
             return $this->redirectToRoute('accueil');
         }
-        $personnes = $demo ? $em->getRepository(Personne::class)->findBy([], ['nom' => 'ASC']) : [];
+        // une personne sans compte (identifiant RH seulement) ne se connecte pas (1.4.3)
+        $personnes = $demo ? array_values(array_filter($em->getRepository(Personne::class)->findBy([], ['nom' => 'ASC']), static fn (Personne $p) => null !== $p->getLoginCas())) : [];
         $annee = $em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]);
         // démonstration : le rôle de chaque personne fictive, d'après ses droits
         $roles = [];

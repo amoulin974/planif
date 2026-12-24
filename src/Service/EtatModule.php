@@ -8,6 +8,7 @@ use App\Entity\Decoupage;
 use App\Entity\ElementMaquette;
 use App\Entity\EnseignantModule;
 use App\Entity\Groupe;
+use App\Entity\Intervention;
 use App\Entity\Module;
 use App\Entity\ModuleElement;
 use App\Entity\Personne;
@@ -16,9 +17,11 @@ use App\Entity\Presence;
 use App\Entity\Promotion;
 use App\Entity\SemaineModule;
 use App\Entity\SemainePromotion;
+use App\Entity\TypeEnseignement;
 use App\Entity\TypeSalle;
 use App\Entity\TypeSeance;
 use App\Enum\EtatPromotion;
+use App\Enum\NatureSeance;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
@@ -79,8 +82,9 @@ class EtatModule
                 ], $m->getElements()->getValues()),
             ],
             'poles' => array_map(static fn (Pole $p) => ['id' => $p->getId(), 'nom' => $p->getNom()],
-                $this->em->getRepository(Pole::class)->findBy(['formation' => $m->getFormationPorteuse()], ['nom' => 'ASC'])),
-            'salles' => array_map(static fn (TypeSalle $s) => $s->getNom(), $this->em->getRepository(TypeSalle::class)->findBy([], ['rang' => 'ASC'])),
+                array_values(array_filter($this->em->getRepository(Pole::class)->findBy(['formation' => $m->getFormationPorteuse()], ['nom' => 'ASC']), static fn (Pole $p) => !$p->isDesactive() || $p === $m->getPole()))),
+            'salles' => $this->salles($m),
+            'typesEnseignement' => $this->typesEnseignement(),
             'calendrier' => $calendrier,
             'promotions' => array_map(fn (Promotion $p) => $this->promotion($p, $lundis, $etats, true), $promos),
             'autresPromotions' => array_map(fn (Promotion $p) => $this->promotion($p, $lundis, $etats, false), $autresPromos),
@@ -202,12 +206,33 @@ class EtatModule
         return $r ?: (object) [];
     }
 
-    /** @return list<array{id: int, nom: string, complet: string}> */
+    /** Types de salle proposés ; désactivé (1.5.5), un type reste s'il sert déjà dans ce module. @return list<string> */
+    private function salles(Module $m): array
+    {
+        $servies = [...array_map(static fn (TypeSeance $t) => $t->getSalleParDefaut(), $m->getTypesSeance()->getValues()), ...array_map(static fn (CaseSeance $c) => $c->getSalle(), $this->casesDuModule($m))];
+
+        return array_values(array_map(static fn (TypeSalle $s) => $s->getNom(), array_filter($this->em->getRepository(TypeSalle::class)->findBy([], ['rang' => 'ASC']), static fn (TypeSalle $s) => !$s->isDesactive() || \in_array($s, $servies, true))));
+    }
+
+    /** Types d'enseignement proposés à l'ajout, avec leurs durées standard (1.5.4). @return list<array{type: string, durees: list<float>}> */
+    private function typesEnseignement(): array
+    {
+        $l = [];
+        foreach ($this->em->getRepository(TypeEnseignement::class)->findAll() as $t) {
+            $l[$t->getNature()->value] = $t;
+        }
+
+        return array_values(array_map(static fn (NatureSeance $n) => ['type' => $n->value, 'durees' => isset($l[$n->value]) ? $l[$n->value]->getDurees() : [1, 1.5, 2, 3, 4]],
+            array_filter(NatureSeance::cases(), static fn (NatureSeance $n) => !isset($l[$n->value]) || !$l[$n->value]->isDesactive())));
+    }
+
+    /** « f » : personne disponible dans la formation porteuse pour l'année (1.4.2), proposée d'abord (3.4.4). @return list<array{id: int, nom: string, complet: string, f: bool}> */
     private function autresEnseignants(Module $m): array
     {
+        $formation = array_map(static fn (Intervention $i) => $i->getPersonne(), $this->em->getRepository(Intervention::class)->findBy(['formation' => $m->getFormationPorteuse(), 'annee' => $m->getAnnee()]));
         $dans = array_filter(array_map(static fn (EnseignantModule $e) => $e->getPersonne()?->getId(), $m->getEnseignants()->getValues()));
 
-        return array_values(array_map(static fn (Personne $p) => ['id' => $p->getId(), 'nom' => $p->getNomCourt(), 'complet' => $p->getNomComplet()],
+        return array_values(array_map(static fn (Personne $p) => ['id' => $p->getId(), 'nom' => $p->getNomCourt(), 'complet' => $p->getNomComplet(), 'f' => \in_array($p, $formation, true)],
             array_filter($this->em->getRepository(Personne::class)->findBy([], ['nom' => 'ASC', 'prenom' => 'ASC']), static fn (Personne $p) => !\in_array($p->getId(), $dans, true))));
     }
 

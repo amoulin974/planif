@@ -10,6 +10,7 @@ use App\Entity\Modification;
 use App\Entity\Module;
 use App\Entity\Personne;
 use App\Entity\Promotion;
+use App\Enum\EtatAnnee;
 use App\Enum\TypeFormation;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -54,12 +55,12 @@ class Organisation
             'admin' => $moi->isAdministrateur(),
             'types' => array_column(TypeFormation::cases(), 'value'),
             'composantes' => array_values(array_map(fn (Composante $c) => [
-                'cle' => FicheDroits::cle($c), 'nom' => $c->getNom(), 'archive' => $c->isArchive(),
+                'cle' => FicheDroits::cle($c), 'nom' => $c->getNom(), 'archive' => $c->isArchive(), 'personnes' => $this->personnesDe($c),
                 'modif' => $moi->isAdministrateur(),
                 'creer' => $this->droits->surNoeud($moi, $a, $c, true),
             ], array_filter($composantes, fn (Composante $c) => $this->droits->surNoeud($moi, $a, $c, false)))),
             'departements' => array_values(array_map(fn (Departement $d) => [
-                'cle' => FicheDroits::cle($d), 'cmp' => FicheDroits::cle($d->getComposante()), 'nom' => $d->getNom(), 'archive' => $d->isArchive(),
+                'cle' => FicheDroits::cle($d), 'cmp' => FicheDroits::cle($d->getComposante()), 'nom' => $d->getNom(), 'archive' => $d->isArchive(), 'personnes' => $this->personnesDe($d),
                 'modif' => $this->droits->surNoeud($moi, $a, $d->getComposante(), true),
                 'creer' => $this->droits->surNoeud($moi, $a, $d, true),
             ], array_filter($departements, fn (Departement $d) => $this->droits->surNoeud($moi, $a, $d, false)))),
@@ -223,17 +224,27 @@ class Organisation
 
     // ---------- vérifications ----------
 
-    /** Départements et formations encore rattachés. Les personnes s'y ajouteront avec leur rattachement (1.4.5). @return list<string> */
+    /** Départements et formations encore rattachés, et personnes rattachées pour une année non close (1.4.5). @return list<string> */
     private function rattaches(Composante|Departement $n): array
     {
         if ($n instanceof Departement) {
-            return array_map(static fn (Formation $f) => $f->getNom(), $this->em->getRepository(Formation::class)->findBy(['departement' => $n], ['nom' => 'ASC']));
+            return [...array_map(static fn (Formation $f) => $f->getNom(), $this->em->getRepository(Formation::class)->findBy(['departement' => $n], ['nom' => 'ASC'])), ...$this->personnesDe($n)];
         }
 
         return [
             ...array_map(static fn (Departement $d) => $d->getNom(), $this->em->getRepository(Departement::class)->findBy(['composante' => $n, 'archive' => false], ['nom' => 'ASC'])),
             ...array_map(static fn (Formation $f) => $f->getNom(), $this->em->getRepository(Formation::class)->findBy(['composante' => $n], ['nom' => 'ASC'])),
+            ...$this->personnesDe($n),
         ];
+    }
+
+    /** « 3 personnes en 2026-2027 » par année non close ; à la composante, celles qui n'ont pas de département. @return list<string> */
+    private function personnesDe(Composante|Departement $n): array
+    {
+        $l = $this->em->createQuery('SELECT a.code AS code, COUNT(x.id) AS n FROM App\Entity\PersonneAnnee x JOIN x.annee a WHERE a.etat != :close AND ' . ($n instanceof Departement ? 'x.departement = :n' : 'x.composante = :n AND x.departement IS NULL') . ' GROUP BY a.code ORDER BY a.code')
+            ->setParameters(['n' => $n, 'close' => EtatAnnee::Close->value])->getArrayResult();
+
+        return array_map(static fn (array $x) => $x['n'] . ($x['n'] > 1 ? ' personnes en ' : ' personne en ') . $x['code'], $l);
     }
 
     /** Une composante : l'administrateur ; un département : qui a la modification sur sa composante (UC-14). */
