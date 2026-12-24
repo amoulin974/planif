@@ -12,7 +12,7 @@ final class MenuPrincipalTest extends AvecDonneesDeDemo
     {
         $menu = static::getContainer()->get(MenuPrincipal::class);
         $e = $menu->entrees($this->personne('bmartin'), 'module');
-        self::assertSame(['modules'], array_column($e, 'id'));
+        self::assertSame(['modules', 'maquettes'], array_column($e, 'id'));
         self::assertTrue($e[0]['ici'], "l'écran d'un module relève de l'entrée Modules");
         self::assertSame('/modules', $menu->accueil($this->personne('bmartin')));
         self::assertNull($menu->changerAnnee($this->personne('bmartin')));
