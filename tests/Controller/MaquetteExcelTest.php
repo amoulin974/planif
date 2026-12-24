@@ -511,7 +511,7 @@ class MaquetteExcelTest extends AvecDonneesDeDemo
         self::assertSame([[], []], [$a['questions'], $a['changements']], json_encode($a, \JSON_UNESCAPED_UNICODE));
     }
 
-    /** Une seule étape porte par module dans la planif : la seconde (l'alternance) se dit avec 0 groupe et un commentaire. */
+    /** L'initial et l'alternance ont chacun leur partage ; tant que le modèle n'en garde qu'un, le second se dit avec 0 groupe et un commentaire. */
     public function testDeuxEtapesQuiPortentLeMemeModule(): void
     {
         $this->connecter('dleroy');
@@ -541,7 +541,6 @@ class MaquetteExcelTest extends AvecDonneesDeDemo
         }
         $contenu = $w->contenu();
         [, $a] = $this->poster("/maquettes/{$m->getId()}/importer/analyser", [], $contenu);
-        self::assertStringContainsString('BUT 3 parcours D alternance : la planif garde une seule étape qui porte par module', implode("\n", $a['avis']));
         $reponses = $this->reponses($a);
         [, $a] = $this->poster("/maquettes/{$m->getId()}/importer/analyser", ['reponses' => $reponses], $contenu);
         [$statut, $r] = $this->poster("/maquettes/{$m->getId()}/importer/appliquer", ['empreinte' => $a['empreinte'], 'reponses' => $reponses], $contenu);

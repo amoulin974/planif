@@ -68,22 +68,14 @@ class GenerationUniversite
         foreach ($m->getElements() as $el) {
             $ligne = $el->getEtapes()->findFirst(static fn ($i, ElementEtape $y) => $y->getId() === (int) $x[1]);
             if ($ligne && 'partage' !== $x[2]) {
-                return \in_array($x[3], self::ditPorteAilleurs($ligne)[0] ?? [], true);
+                return \in_array($x[3], Partages::commentaire($ligne)[0] ?? [], true);
             }
             if ($ligne) {
-                return $el->getEtapes()->exists(static fn ($i, ElementEtape $y) => $y->getEtape()->getModalite() === $ligne->getEtape()->getModalite() && self::ditPorteAilleurs($y));
+                return $el->getEtapes()->exists(static fn ($i, ElementEtape $y) => $y->getEtape()->getModalite() === $ligne->getEtape()->getModalite() && Partages::commentaire($y));
             }
         }
 
         return false;
-    }
-
-    /** @return array{0: list<string>, 1: string, 2: string}|null */
-    private static function ditPorteAilleurs(ElementEtape $x): ?array
-    {
-        $r = FichierUniversite::commentairePorte(explode(' ; ', (string) $x->getCommentaire())[0]);
-
-        return $r && 'porte' === $r[1] ? $r : null;
     }
 
     /** Le strict nécessaire (2.1.11) : ECTS, coefficients, codes, sections CNU, heures et groupes. */
@@ -291,8 +283,8 @@ class GenerationUniversite
                         continue;
                     }
                     $debut($n, $u->isOptionnelle());
-                    $f->ecrire($n, 'A', $x->getElement()->getCodeCommun() ? 4 : 3)->ecrire($n, 'C', $u->getLibelle())->ecrire($n, 'D', $u->getCode())->ecrire($n, 'H', self::nom($x))->ecrire($n, 'I', $x->getCodeApogee())
-                        ->ecrire($n, 'J', $x->isOptionnel() ? 'Optionnel' : 'Obligatoire')->ecrire($n, 'N', $x->getElement()->getCodeCommun())->ecrire($n, 'AS', $coef);
+                    $f->ecrire($n, 'A', Partages::codeCommun($x) ? 4 : 3)->ecrire($n, 'C', $u->getLibelle())->ecrire($n, 'D', $u->getCode())->ecrire($n, 'H', self::nom($x))->ecrire($n, 'I', $x->getCodeApogee())
+                        ->ecrire($n, 'J', $x->isOptionnel() ? 'Optionnel' : 'Obligatoire')->ecrire($n, 'N', Partages::codeCommun($x))->ecrire($n, 'AS', $coef);
                     $this->module($f, $n++, $x, !isset($vus[$x->getId()]), $x->getCoefficients()->count() > 1, $b);
                     $vus[$x->getId()] = true;
                 }
@@ -301,7 +293,7 @@ class GenerationUniversite
             foreach ($modules as $x) {
                 if (!isset($vus[$x->getId()])) {
                     $debut($n, $x->isOptionnel());
-                    $f->ecrire($n, 'A', 2)->ecrire($n, 'C', self::nom($x))->ecrire($n, 'D', $x->getCodeApogee())->ecrire($n, 'N', $x->getElement()->getCodeCommun());
+                    $f->ecrire($n, 'A', 2)->ecrire($n, 'C', self::nom($x))->ecrire($n, 'D', $x->getCodeApogee())->ecrire($n, 'N', Partages::codeCommun($x));
                     $this->module($f, $n++, $x, true, false, $b);
                 }
             }
@@ -320,7 +312,7 @@ class GenerationUniversite
     private function module(FeuilleAEcrire $f, int $n, ElementEtape $x, bool $avecHeures, bool $plusieursUe, array &$b): void
     {
         $el = $x->getElement();
-        $partage = $x->isPartage() && $el->getEtapePorteuse();
+        $partage = Partages::lire($x);
         $f->ecrire($n, 'AB', $x->getTypeEnseignement())->ecrire($n, 'AD', $el->isTeds() ? 'Oui' : null)->ecrire($n, 'AE', $x->getSectionCnu())->ecrire($n, 'AF', SectionsCnu::libelle($x->getSectionCnu()))
             ->ecrire($n, 'AG', $x->getSectionCnu2())->ecrire($n, 'AH', SectionsCnu::libelle($x->getSectionCnu2()))->ecrire($n, 'AO', $plusieursUe || $partage ? 'oui' : 'non');
         match ($x->getEvaluation()) {
@@ -350,8 +342,8 @@ class GenerationUniversite
         }
         $commentaires = array_values(array_filter(explode(' ; ', (string) $x->getCommentaire())));
         if ($ailleurs) {
-            $f->ecrire($n, 'AQ', implode('/', $ailleurs) . ' porté par ' . $el->getEtapePorteuse()->getLibelle(), 'ligne');
-        } elseif (self::ditPorteAilleurs($x)) {
+            $f->ecrire($n, 'AQ', implode('/', $ailleurs) . ' porté par ' . $partage['porteuse']->getLibelle(), 'ligne');
+        } elseif (Partages::commentaire($x)) {
             $f->ecrire($n, 'AQ', array_shift($commentaires), 'ligne');
         }
         // « oui » tant qu'elle garde un type à elle, sinon ses heures ne seraient pas comptées

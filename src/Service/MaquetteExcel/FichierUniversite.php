@@ -27,8 +27,6 @@ class FichierUniversite
     private Questions $q;
     /** @var array<string, true> */
     private array $avis;
-    /** @var array<string, list<string>> modules dont une seconde étape porte les heures communes : « étape|commentaire|types » => numéros */
-    private array $secondes;
     /** @var array<string, array> étapes en cours de lecture, par nom d'onglet */
     private array $o;
 
@@ -40,7 +38,7 @@ class FichierUniversite
     public function lire(LectureClasseur $c, array $reponses): array
     {
         $this->q = new Questions($reponses);
-        $this->avis = $this->o = $this->secondes = [];
+        $this->avis = $this->o = [];
         foreach ($c->noms() as $nom => $masquee) {
             if (!preg_match('/^VET/i', $nom)) {
                 continue;
@@ -598,7 +596,7 @@ class FichierUniversite
 
     /**
      * Heures communes : « CM porté par… » dans la colonne « Formation portant l'élément », ou CM compté dans deux parcours.
-     * La planif garde une seule étape qui porte par module (etape_porteuse_element).
+     * Chaque groupe d'étapes qui ont la même étape porteuse forme un partage.
      */
     private function partager(): void
     {
@@ -612,11 +610,7 @@ class FichierUniversite
         }
         $this->cmEnDouble($porte);
         foreach ($porte as $num => $l) {
-            $this->retenirPorteuse((string) $num, $l);
-        }
-        foreach ($this->secondes as $k => $nums) {
-            [$etape, $texte, $types] = explode('|', $k);
-            $this->avis["$etape : la planif garde une seule étape qui porte par module, déjà prise par une autre. Ici, 0 groupe de $types et le commentaire « $texte », pour " . implode(', ', $nums) . '.'] = true;
+            $this->grouper((string) $num, $l);
         }
         foreach ($this->o as $nom => $o) {
             foreach (array_keys($o['mod']) as $num) {
@@ -743,34 +737,31 @@ class FichierUniversite
         }
     }
 
-    /** @param array<string, array{0: list<string>, 1: string}> $l */
-    private function retenirPorteuse(string $num, array $l): void
+    /**
+     * Un partage par groupe d'étapes : l'initial et l'alternance ont chacun le leur pour un même numéro.
+     *
+     * @param array<string, array{0: list<string>, 1: string}> $l
+     */
+    private function grouper(string $num, array $l): void
     {
-        // une étape qui porte ne peut pas être elle-même portée
-        $poids = array_count_values(array_map(static fn ($x) => implode(', ', $x[0]) . '|' . $x[1], $l));
-        arsort($poids);
-        foreach (array_keys($poids) as $k) {
-            [$types, $p] = explode('|', $k, 2);
-            if (!isset($l[$p])) {
-                break;
+        $groupes = [];
+        foreach ($l as $nom => [$types, $p]) {
+            for ($i = 0; isset($l[$p]) && !array_diff($types, $l[$p][0]) && $i < \count($l); ++$i) {
+                $p = $l[$p][1]; // celle qui est citée les fait elle-même porter par une autre
             }
+            if (isset($l[$p]) && !array_diff($types, $l[$p][0])) {
+                $this->avis["{$this->o[$nom]['nom']}, $num : des étapes disent se porter l'une l'autre ; chacune garde ses heures."] = true;
+                continue;
+            }
+            $partage = EtatEtape::partage($types, $this->o[$p]['cle']);
+            $this->o[$nom]['mod'][$num] = ['partage' => $partage, 'porte' => array_fill_keys($types, $this->o[$p]['cle'])] + $this->o[$nom]['mod'][$num];
+            $groupes[$p][$partage] = ($groupes[$p][$partage] ?? 0) + 1;
         }
-        $types = explode(', ', $types);
-        foreach ($l as $nom => [$t, $par]) {
-            $m = &$this->o[$nom]['mod'][$num];
-            if ($par === $p && $t === $types) {
-                $m['partage'] = $this->o[$p]['mod'][$num]['partage'] = EtatEtape::partage($types, $this->o[$p]['cle']);
-                $m['porte'] = array_fill_keys($types, $this->o[$p]['cle']);
-            } else {
-                // seconde étape porteuse : la planif n'en garde qu'une ; 0 groupe ici et le commentaire disent la même chose
-                foreach ($t as $x) {
-                    $m['groupes'][$x] = 0;
-                }
-                $texte = implode('/', $t) . ' porté par ' . $this->o[$par]['nom'];
-                $m['commentaire'] = mb_substr($texte . ('' === $m['commentaire'] ? '' : ' ; ' . $m['commentaire']), 0, 255);
-                $this->secondes["{$this->o[$nom]['nom']}|$texte|" . implode(' et ', $t)][] = $num;
+        foreach ($groupes as $p => $n) {
+            arsort($n);
+            if ('' === $this->o[$p]['mod'][$num]['partage']) {
+                $this->o[$p]['mod'][$num]['partage'] = array_key_first($n);
             }
-            unset($m);
         }
     }
 

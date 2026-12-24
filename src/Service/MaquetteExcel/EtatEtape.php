@@ -73,6 +73,7 @@ class EtatEtape
                 /** @var Coefficient $c */
                 $coef['u' . $c->getUe()->getId()] = $c->getValeur();
             }
+            $partage = Partages::lire($x);
             $heures = $groupes = $porte = [];
             foreach (self::TYPES as $t) {
                 $heures[$t] = $x->getHeure($t);
@@ -82,10 +83,10 @@ class EtatEtape
                 }
             }
             $mod['x' . $x->getId()] = [
-                's' => $x->getSemestre(), 'numero' => $el->getCode() ?? '', 'libelle' => $el->getLibelle(), 'code' => $x->getCodeApogee() ?? '', 'codeCommun' => $el->getCodeCommun() ?? '',
+                's' => $x->getSemestre(), 'numero' => $el->getCode() ?? '', 'libelle' => $el->getLibelle(), 'code' => $x->getCodeApogee() ?? '', 'codeCommun' => Partages::codeCommun($x),
                 'cnu' => $x->getSectionCnu() ?? '', 'cnu2' => $x->getSectionCnu2() ?? '', 'evaluation' => $x->getEvaluation(), 'type' => $x->getTypeEnseignement(), 'commentaire' => $x->getCommentaire() ?? '',
                 'caractere' => self::CARACTERES[(int) $x->isOptionnel()], 'teds' => $el->isTeds() ? 'oui' : 'non', 'coef' => $coef, 'heures' => $heures + ['perso' => (float) ($x->getHeures()['perso'] ?? 0)], 'groupes' => $groupes, 'porte' => $porte,
-                'partage' => $x->isPartage() && $el->getEtapePorteuse() && $el->getTypesCommuns() ? self::partage($el->getTypesCommuns(), self::cle($el->getEtapePorteuse())) : '',
+                'partage' => $partage ? self::partage($partage['types'], self::cle($partage['porteuse'])) : '',
             ];
         }
 
@@ -110,7 +111,7 @@ class EtatEtape
         $r = [];
         foreach ($e->getElements() as $x) {
             $el = $x->getElement();
-            $partage = $x->isPartage() && $el->getEtapePorteuse() === $e && $el->getEtapes()->exists(static fn ($i, ElementEtape $y) => $y !== $x && $y->isPartage());
+            $partage = $el->getEtapes()->exists(static fn ($i, ElementEtape $y) => $y !== $x && (Partages::lire($y)['porteuse'] ?? null) === $e);
             $m = array_unique($modules[$el->getId()] ?? []);
             $r['x' . $x->getId()] = [
                 'gardee' => $partage ? 'gardé : il porte des heures communes' : ($m ? 'gardé : ' . (\count($m) > 1 ? 'des modules de planification y sont rattachés' : 'un module de planification y est rattaché') . ' (' . implode(', ', $m) . ')' : null),

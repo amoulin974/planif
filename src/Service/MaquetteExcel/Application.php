@@ -27,6 +27,8 @@ class Application
     private array $journal = [];
     /** @var array<int, ElementMaquette> éléments dont le partage a pu changer */
     private array $partages = [];
+    /** @var array<int, array{porteuse: Etape, types: list<string>}|null> partage voulu, par ligne */
+    private array $suivis = [];
 
     public function __construct(private readonly EntityManagerInterface $em)
     {
@@ -39,7 +41,7 @@ class Application
     public function appliquer(Maquette $m, array $fichiers, array $changements, Personne $auteur): void
     {
         $this->maquette = $m;
-        $this->etapes = $this->ues = $this->journal = $this->partages = [];
+        $this->etapes = $this->ues = $this->journal = $this->partages = $this->suivis = [];
         foreach ($m->getEtapes() as $e) {
             $this->etapes[EtatEtape::cle($e)] = $e;
             foreach ($e->getUes() as $u) {
@@ -135,7 +137,7 @@ class Application
                 'numero' => $el->setCode($v),
                 'libelle' => $el->setLibelle($v),
                 'code' => $x->setCodeApogee($v ?: null),
-                'codeCommun' => $el->setCodeCommun($v ?: null),
+                'codeCommun' => Partages::ecrireCodeCommun($x, $v),
                 'cnu' => $x->setSectionCnu($v ?: null),
                 'cnu2' => $x->setSectionCnu2($v ?: null),
                 'evaluation' => $x->setEvaluation($v),
@@ -167,8 +169,8 @@ class Application
         } else {
             $el = $this->maquette->getElements()->findFirst(static fn ($i, ElementMaquette $x) => $x->getCode() === $f['numero']);
             if (!$el) {
-                $el = (new ElementMaquette($this->maquette, $f['numero'], $f['libelle'], self::nature($f['numero'], $f['libelle'])))->setCodeCommun($f['codeCommun'] ?: null)
-                    ->setTeds('oui' === $f['teds'])->setPartageEcarte($f['ecarte'] ?? false)->setRang(1 + $this->maquette->getElements()->count());
+                $el = (new ElementMaquette($this->maquette, $f['numero'], $f['libelle'], self::nature($f['numero'], $f['libelle'])))
+                    ->setTeds('oui' === $f['teds'])->setRang(1 + $this->maquette->getElements()->count());
                 $this->maquette->ajouterElement($el);
             }
             $x = $this->rattacher($el, $e, $f)->setHeures(array_filter(array_diff_key($f['heures'], $f['porte'] ?? [])))
@@ -176,6 +178,12 @@ class Application
                 ->setEvaluation($f['evaluation'])->setTypeEnseignement($f['type'])->setCommentaire($f['commentaire'] ?: null)->setOptionnel('optionnel' === $f['caractere']);
             foreach ($f['coef'] as $ue => $v) {
                 $this->coefficient($c['etape'], $x, $ue, $v);
+            }
+            if ($f['ecarte'] ?? false) {
+                Partages::ecarter($x, true);
+            }
+            if ('' !== $f['codeCommun']) {
+                Partages::ecrireCodeCommun($x, $f['codeCommun']);
             }
             if (isset($f['partage'])) {
                 $this->partager($x, $f['partage']);
@@ -240,37 +248,34 @@ class Application
         }
     }
 
-    /** @param string $v EtatEtape::partage(), ou '' */
+    /** Retient le partage que suivra une ligne ; il s'écrit à la fin, avec tout son groupe. @param string $v EtatEtape::partage(), ou '' */
     private function partager(ElementEtape $x, string $v): void
     {
         // la clé d'une étape nouvelle est le nom de son onglet, qui peut contenir une espace
         $porteuse = preg_match('/^(.+?) (e\d+|n:.+)$/', $v, $m) ? $this->etapes[$m[2]] ?? null : null;
-        $x->setPartage(null !== $porteuse);
-        if ($porteuse) {
-            $x->getElement()->setEtapePorteuse($porteuse)->setTypesCommuns(explode(', ', $m[1]))->setPartageEcarte(false);
-        }
         $this->partages[spl_object_id($x->getElement())] = $x->getElement();
+        $this->suivis[spl_object_id($x)] = $porteuse ? ['porteuse' => $porteuse, 'types' => explode(', ', $m[1])] : null;
+        if ($porteuse) {
+            Partages::ecarter($x, false);
+        }
     }
 
-    /** L'étape qui porte suit toujours le partage ; un partage à une seule étape n'en est plus un. */
+    /** Un partage par groupe d'étapes qui ont la même étape porteuse et les mêmes types ; seule, une étape ne partage rien. */
     private function finirPartages(): void
     {
         foreach ($this->partages as $el) {
-            $p = $el->getEtapePorteuse();
-            if (!$p || $el->getEtapes()->isEmpty()) {
-                continue;
-            }
-            $porteur = $el->dans($p);
-            $suivent = $el->getEtapes()->filter(static fn (ElementEtape $x) => $x->isPartage() && $x !== $porteur);
-            if ($porteur && !$suivent->isEmpty()) {
-                $porteur->setPartage(true);
-                foreach ($suivent as $x) { // les types communs se lisent chez l'étape qui porte
-                    $x->setHeures(array_diff_key($x->getHeures(), array_flip($el->getTypesCommuns())))->setGroupes(array_diff_key($x->getGroupes(), array_flip($el->getTypesCommuns())));
+            $groupes = [];
+            foreach ($el->getEtapes() as $x) {
+                $id = spl_object_id($x);
+                $p = \array_key_exists($id, $this->suivis) ? $this->suivis[$id] : Partages::lire($x);
+                if ($p && $p['porteuse'] !== $x->getEtape() && $el->dans($p['porteuse'])) {
+                    $k = spl_object_id($p['porteuse']) . implode($p['types']);
+                    $groupes[$k] ??= $p + ['avec' => [$el->dans($p['porteuse'])]];
+                    $groupes[$k]['avec'][] = $x;
                 }
-            } else {
-                $el->setEtapePorteuse(null)->setTypesCommuns([]);
-                $el->getEtapes()->map(static fn (ElementEtape $x) => $x->setPartage(false));
             }
+            usort($groupes, static fn ($a, $b) => \count($b['avec']) <=> \count($a['avec']));
+            Partages::ecrire($el, $groupes);
         }
     }
 
