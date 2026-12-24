@@ -73,6 +73,7 @@ class Organisation
         ];
     }
 
+    /** Un droit sur la formation, ou un module qu'on y voit. */
     public function visible(Personne $p, Annee $a, Formation $f): bool
     {
         if ($this->droits->surNoeud($p, $a, $f, false)) {

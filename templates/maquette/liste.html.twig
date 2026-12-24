@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Maquettes — La planif{% endblock %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">
+<link rel="stylesheet" href="{{ asset('css/saisie.css') }}">
+<link rel="stylesheet" href="{{ asset('css/iteration3.css') }}">
+<link rel="stylesheet" href="{{ asset('css/maquette.css') }}">
+{% endblock %}
+
+{% block body %}
+{# Formations › Maquettes (UC-33 ; 2.1.8 à 2.1.10) : maquettes de chaque formation, caractéristiques, création à vide ou par copie, suppression. #}
+<main class="pm en i3 mql" id="mql">
+    <header class="lm-tete">
+        <h1 id="titre" tabindex="-1">Maquettes</h1>
+        <span class="pm-etat" id="etat" role="status"></span>
+    </header>
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+    <div class="pm-bandeau info" id="message" role="status" hidden></div>
+    <div id="contenu"></div>
+</main>
+
+<script type="application/json" id="donnees">{{ {
+    etat: etat,
+    modele: modele,
+    jeton: csrf_token('maquette'),
+    urls: {creer: path('maquettes_creer'), voir: path('maquette', {id: modele}), champ: path('maquette_caracteristique', {id: modele}), supprimer: path('maquette_supprimer', {id: modele})},
+}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/commun.js') }}"></script><script src="{{ asset('js/maquettes.js') }}"></script>{% endblock %}
