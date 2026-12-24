@@ -198,6 +198,30 @@ def test_partage_et_porteur(ouvrir):
     assert page.locator('[data-partage="garder_separe"]').count() == 0
 
 
+def test_deux_partages_pour_un_numero(ouvrir):
+    page = ouvrir('dleroy')
+    maquette(page, 'BUT 2 parcours D alternance')
+    assert page.locator('[data-part]').first.inner_text() == 'propre à cette étape'
+    page.locator('[data-part]').first.click()
+    # proposé avec l'autre parcours de l'alternance ; l'initial a déjà son partage
+    assert page.locator('#f-mod [name=avec]:checked').count() == 1
+    assert page.get_by_role('checkbox', name='BUT 2 parcours A alternance').is_checked()
+    assert '(partagé avec parcours D initial)' in page.inner_text('#f-mod')
+    page.check('#f-mod [name=type][value=TD]')
+    page.select_option('#f-mod [name=porte]', label='BUT 2 parcours A alternance')
+    capture(page, 'deux-partages')
+    page.click('#f-mod [type=submit]')
+    page.wait_for_function("document.querySelector('[data-part]').textContent === 'CM et TD portés par parcours A alternance'")
+    maquette(page, 'BUT 2 parcours D initial')
+    assert page.locator('[data-part]').first.inner_text() == 'CM porté par parcours A initial'
+    # d'après les numéros : les autres modules de l'alternance, d'un coup
+    maquette(page, 'BUT 2 parcours A alternance')
+    page.click('[data-a="partager"]')
+    assert page.locator('#f-part [name=m]').count() == 4  # R3.04, R3.07, R3.10, SAÉ3.01
+    page.click('#f-part [type=submit]')
+    page.wait_for_selector('#defaire:has-text("4 modules partagés")')
+
+
 def test_numero_retrait_annulation(ouvrir):
     page = ouvrir('dleroy')
     maquette(page, 'BUT 2 parcours A initial', pas='modules')

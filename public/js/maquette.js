@@ -135,7 +135,7 @@
     function pasHeures(e, s) {
         if (!s.modules.length) return vides(e);
         const lignes = s.modules.map((m) => {
-            const o = `ele-${m.id}`, p = m.ici ? m.partage : null;
+            const o = `ele-${m.id}`, p = m.partage;
             const cases = TYPES.map((t) => { const x = m.types[t];
                 return x.porte ? `<td class="mq-porte mq-d mq-type" title="Heures saisies dans ${esc(nomE(x.porte))}">${nbr(x.h)}</td><td class="mq-porte" title="Portées par ${esc(nomE(x.porte))}"><span aria-hidden="true">→ ${esc(parId(x.porte)?.parcours || nomE(x.porte))}</span><span class="pm-sr">portées par ${esc(nomE(x.porte))}</span></td>`
                     : `<td class="mq-d mq-type">${num(`${o}:heures.${t}`, x.h, `Heures de ${t}, ${m.num}`)}</td><td class="mq-g mq-d">${champ(`${o}:groupes.${t}`, x.g ?? '', x.g !== null ? 'mq-n mq-propre' : 'mq-n', `Groupes de ${t}, ${m.num} (vide : ${e.groupes[t] ?? 0}, comme l'étape)`, ` inputmode="numeric" autocomplete="off" placeholder="${e.groupes[t] ?? 0}"`)}</td>`; }).join('');
@@ -153,16 +153,18 @@
     // types communs, étapes qui suivent, étape qui porte
     const casesTypes = (types) => `<fieldset class="mq-ligne"><legend>Types communs</legend>${TYPES.map((t) => `<label><input type="checkbox" name="type" value="${t}"${types.includes(t) ? ' checked' : ''}> ${t}</label>`).join('')}</fieldset>`;
     const choixPorte = (l, porte) => `<label>Porté par <select name="porte">${l.map((x) => `<option value="${x}"${x === porte ? ' selected' : ''}>${esc(nomE(x))}</option>`).join('')}</select></label>`;
-    // un module n'a qu'un partage : si d'autres étapes le partagent déjà, on les voit cochées et celle-ci s'y ajoute
+    // un même numéro peut avoir plusieurs partages (initial, alternance), mais une étape n'en suit qu'un : cocher une étape d'un autre partage l'en retire
     function formModule(e, m) {
-        const p = m.partage, avec = p ? p.avec : [m.proposer[0] || m.voisines[0]];
+        const p = m.partage || m.partages.find((q) => m.proposer.some((x) => q.avec.includes(x))), libre = m.voisines.find((x) => !m.partages.some((q) => q.avec.includes(x)));
+        const avec = p ? p.avec : m.proposer.length ? m.proposer : libre ? [libre] : [];
+        const ailleurs = (x) => { const q = m.partages.find((y) => y.avec.includes(x)); return q && q.avec.join() !== p?.avec.join() ? ` <span class="pm-discret">(partagé avec ${esc(q.avec.filter((y) => y !== x).map(courtE).join(', '))})</span>` : ''; };
         return `<form class="mq-form" id="f-mod" data-m="${m.id}" data-empreinte="${m.empreinte}" autocomplete="off" aria-label="${esc(`Partage de ${m.num}`)}">${casesTypes(p ? p.types : ['CM'])}
-            <fieldset class="mq-ligne"><legend>Suivi aussi par</legend>${m.voisines.map((x) => `<label><input type="checkbox" name="avec" value="${x}"${avec.includes(x) ? ' checked' : ''}> ${esc(nomE(x))}</label>`).join('')}</fieldset>
-            ${choixPorte([e.id, ...m.voisines], p ? p.porte : e.id)}<label>Code Apogée commun <input name="commun" size="12" maxlength="20" placeholder="facultatif" value="${esc(p?.code)}"></label><button type="submit" class="pm-btn pm-principal">Valider</button>${m.ici ? '<button type="button" class="pm-btn" data-partage="separer">Ne plus partager</button>' : m.proposer.length ? '<button type="button" class="pm-btn" data-partage="garder_separe">Garder séparé</button>' : ''}<button type="button" class="pm-btn" data-a="annuler">Annuler</button><span class="mq-err" role="alert"></span></form>`;
+            <fieldset class="mq-ligne"><legend>Suivi aussi par</legend>${m.voisines.map((x) => `<label><input type="checkbox" name="avec" value="${x}"${avec.includes(x) ? ' checked' : ''}> <span>${esc(nomE(x))}${ailleurs(x)}</span></label>`).join('')}</fieldset>
+            ${choixPorte([e.id, ...m.voisines], p ? p.porte : e.id)}<label>Code Apogée commun <input name="commun" size="12" maxlength="20" placeholder="facultatif" value="${esc(p ? p.code : m.commun)}"></label><button type="submit" class="pm-btn pm-principal">Valider</button>${m.partage ? '<button type="button" class="pm-btn" data-partage="separer">Ne plus partager</button>' : m.proposer.length ? '<button type="button" class="pm-btn" data-partage="garder_separe">Garder séparé</button>' : ''}<button type="button" class="pm-btn" data-a="annuler">Annuler</button><span class="mq-err" role="alert"></span></form>`;
     }
     // proposition d'après les numéros : deux numéros de parcours ou aucun
     function formPartage(e, s) {
-        const l = s.modules.filter((m) => m.proposer.length && !m.partage), avec = [...new Set(l.flatMap((m) => m.proposer))], noms = (x) => x.map(nomE).join(', ');
+        const l = s.modules.filter((m) => m.proposer.length && !m.partages.some((p) => p.avec.some((x) => m.proposer.includes(x)))), avec = [...new Set(l.flatMap((m) => m.proposer))], noms = (x) => x.map(nomE).join(', ');
         if (!l.length) return `<div class="mq-form" role="group"><span>Rien à proposer${N}: les modules communs sont déjà partagés, ou ne sont pas encore saisis dans ${esc(noms(s.soeurs))}.</span><button type="button" class="pm-btn" data-a="annuler">Fermer</button></div>`;
         return `<form class="mq-form" id="f-part"><fieldset><legend>D'après leur numéro (deux parcours, ou aucun), ces modules sont communs avec ${esc(noms(avec))}</legend>${l.map((m) => `<label><input type="checkbox" name="m" value="ele-${m.id}" checked> ${esc(m.num)} ${esc(m.nom)}</label>`).join('')}</fieldset>
             ${casesTypes(['CM'])}${choixPorte([e.id, ...avec], e.id)}<button type="submit" class="pm-btn pm-principal">Partager</button><button type="button" class="pm-btn" data-a="annuler">Annuler</button><span class="mq-err" role="alert"></span></form>`;

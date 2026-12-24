@@ -14,6 +14,7 @@ use App\Entity\Maquette;
 use App\Entity\Modification;
 use App\Entity\Module;
 use App\Entity\ModuleElement;
+use App\Entity\Partage;
 use App\Entity\Personne;
 use App\Entity\Pole;
 use App\Entity\Promotion;
@@ -351,16 +352,15 @@ class CreationModules
 
     private function commun(ElementMaquette $e, array $promos, NatureSeance $n): bool
     {
-        if (!$e->getEtapePorteuse() || !\in_array($n->value, $e->getTypesCommuns(), true)) {
-            return false;
-        }
-        foreach ($promos as $p) {
-            if ($p->getEtape() !== $e->getEtapePorteuse() && !self::dans($e, $p)?->isPartage()) {
-                return false;
-            }
-        }
+        return \in_array($n->value, $this->partage($e, $promos)?->getTypesCommuns() ?? [], true);
+    }
 
-        return true;
+    /** Partage que suivent toutes ces promotions ; null si l'une n'en suit pas, ou si elles en suivent deux (initial et alternance). @param list<Promotion> $promos */
+    private function partage(ElementMaquette $e, array $promos): ?Partage
+    {
+        $partages = array_map(static fn (Promotion $p) => self::dans($e, $p)?->getPartage(), $promos);
+
+        return $partages && !array_filter($partages, static fn (?Partage $p) => $p !== $partages[0]) ? $partages[0] : null;
     }
 
     /** Durée standard : la première du type d'enseignement (1.5.4). */
@@ -589,7 +589,7 @@ class CreationModules
         $m->setHorsPresence($e->isHorsUe());
         array_map($m->ajouterPromotion(...), $promos);
         // code Apogée : celui de l'étape de sa promotion ; de l'étape qui porte s'il y en a plusieurs, modifiable dans l'entête du module
-        $porteuse = array_values(array_filter($promos, static fn (Promotion $p) => $p->getEtape() === $e->getEtapePorteuse()))[0] ?? null;
+        $porteuse = array_values(array_filter($promos, static fn (Promotion $p) => self::dans($e, $p)?->isPartage() && self::dans($e, $p)->getPartage()->getEtapePorteuse() === $p->getEtape()))[0] ?? null;
         $m->ajouterElement(new ModuleElement($m, $e, self::dans($e, $porteuse ?? $promos[0])->getCodeApogee() ?? ''));
         foreach (array_keys($this->heures($e, $promos)) as $rang => $nature) {
             $n = NatureSeance::from($nature);

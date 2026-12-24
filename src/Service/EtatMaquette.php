@@ -7,6 +7,7 @@ use App\Entity\ElementMaquette;
 use App\Entity\Etape;
 use App\Entity\Maquette;
 use App\Entity\Modification;
+use App\Entity\Partage;
 use App\Entity\Ue;
 use App\Enum\Modalite;
 use App\Enum\ModeSuivi;
@@ -26,7 +27,7 @@ class EtatMaquette
     public const VOIES = ['etudiant' => 'étudiants', 'apprenti' => 'apprentis', 'pro' => 'contrats pro', 'fc' => 'autre formation continue'];
     public const EVALUATIONS = ['CC intégral', 'Rapport et soutenance', 'Examen terminal'];
     public const ENSEIGNEMENTS = ['présentiel', 'distanciel', 'hybride'];
-    /** Sections du Conseil national des universités */
+    /** Sections du Conseil national des universités, libellés abrégés d'après l'annexe du ministère ; 38 à 59 et 75 n'existent pas. */
     public const CNU = [
         '01' => 'Droit privé et sciences criminelles', '02' => 'Droit public', '03' => 'Histoire du droit et des institutions', '04' => 'Science politique', '05' => 'Sciences économiques',
         '06' => 'Sciences de gestion', '07' => 'Sciences du langage', '08' => 'Langues et littératures anciennes', '09' => 'Langue et littérature françaises', '10' => 'Littératures comparées',
@@ -35,7 +36,7 @@ class EtatMaquette
         '21' => 'Histoire ancienne et médiévale', '22' => 'Histoire moderne et contemporaine', '23' => 'Géographie', '24' => 'Aménagement de l\'espace, urbanisme',
         '25' => 'Mathématiques', '26' => 'Mathématiques appliquées', '27' => 'Informatique', '28' => 'Milieux denses et matériaux', '29' => 'Constituants élémentaires', '30' => 'Milieux dilués et optique',
         '31' => 'Chimie théorique, physique, analytique', '32' => 'Chimie organique, minérale, industrielle', '33' => 'Chimie des matériaux', '34' => 'Astronomie, astrophysique', '35' => 'Structure et évolution de la Terre',
-        '36' => 'Terre solide', '37' => 'Météorologie, océanographie', '60' => 'Mécanique, génie mécanique, génie civil', '61' => 'Génie informatique, automatique', '62' => 'Énergétique, génie des procédés',
+        '36' => 'Terre solide', '37' => 'Enveloppes fluides de la Terre et des autres planètes', '60' => 'Mécanique, génie mécanique, génie civil', '61' => 'Génie informatique, automatique', '62' => 'Énergétique, génie des procédés',
         '63' => 'Génie électrique, électronique', '64' => 'Biochimie et biologie moléculaire', '65' => 'Biologie cellulaire', '66' => 'Physiologie', '67' => 'Biologie des populations et écologie',
         '68' => 'Biologie des organismes', '69' => 'Neurosciences', '70' => 'Sciences de l\'éducation', '71' => 'Information et communication', '72' => 'Épistémologie, histoire des sciences',
         '73' => 'Cultures et langues régionales', '74' => 'STAPS', '76' => 'Théologie catholique', '77' => 'Théologie protestante',
@@ -54,6 +55,7 @@ class EtatMaquette
             'SELECT m, e, u FROM App\Entity\Maquette m LEFT JOIN m.etapes e LEFT JOIN e.ues u WHERE m = :m',
             'SELECT m, el FROM App\Entity\Maquette m LEFT JOIN m.elements el WHERE m = :m',
             'SELECT el, x, c FROM App\Entity\ElementMaquette el LEFT JOIN el.etapes x LEFT JOIN x.coefficients c WHERE el.maquette = :m',
+            'SELECT el, p FROM App\Entity\ElementMaquette el LEFT JOIN el.partages p WHERE el.maquette = :m',
             'SELECT e, x FROM App\Entity\Etape e LEFT JOIN e.elements x WHERE e.maquette = :m',
         ] as $dql) {
             $this->em->createQuery($dql)->setParameter('m', $m)->getResult();
@@ -142,12 +144,6 @@ class EtatMaquette
         return null !== $numero && (str_contains($numero, '=') || preg_match('/^(R|S|P|SAÉ|SAE)\s?\d\.\d/u', $numero));
     }
 
-    /** Lignes qui suivent le partage de l'élément. @return list<ElementEtape> */
-    public function groupe(ElementMaquette $el): array
-    {
-        return $el->getEtapePorteuse() ? $el->getEtapes()->filter(static fn (ElementEtape $x) => $x->isPartage())->getValues() : [];
-    }
-
     /** Le même module dans les autres étapes, au même semestre. @return list<ElementEtape> */
     public function voisines(ElementEtape $x): array
     {
@@ -165,29 +161,38 @@ class EtatMaquette
     public function aPartager(ElementEtape $x): array
     {
         $el = $x->getElement();
-        if (($x->isPartage() && $el->getEtapePorteuse()) || $el->isPartageEcarte() || !self::communParNumero($el->getCode())) {
+        if ($x->isPartage() || $x->isPartageEcarte() || !self::communParNumero($el->getCode())) {
             return [];
         }
         $soeurs = $this->soeurs($x->getEtape(), $x->getSemestre());
 
-        return array_values(array_filter($this->voisines($x), static fn (ElementEtape $y) => \in_array($y->getEtape(), $soeurs, true)));
+        return array_values(array_filter($this->voisines($x), static fn (ElementEtape $y) => !$y->isPartageEcarte() && \in_array($y->getEtape(), $soeurs, true)));
     }
 
-    /** Ce que montre l'écran du partage d'un élément ; l'empreinte sert à ne pas écraser le choix d'un autre (T1). */
-    public function partage(ElementMaquette $el): ?array
+    /** Partages d'heures d'un élément, tels que l'écran les montre. @return list<array{types: list<string>, porte: int, avec: list<int>, code: string}> */
+    public function partages(ElementMaquette $el): array
     {
-        if (!$g = $this->groupe($el)) {
-            return null;
-        }
-        $avec = array_map(static fn (ElementEtape $x) => $x->getEtape()->getId(), $g);
+        return array_values($el->getPartages()->filter(static fn (Partage $p) => $p->isActif())->map($this->partage(...))->toArray());
+    }
+
+    /** @return array{types: list<string>, porte: int, avec: list<int>, code: string} */
+    public function partage(Partage $p): array
+    {
+        $avec = array_map(static fn (ElementEtape $x) => $x->getEtape()->getId(), $p->getLignes());
         sort($avec);
 
-        return ['types' => array_values(array_intersect(self::TYPES, $el->getTypesCommuns())), 'porte' => $el->getEtapePorteuse()->getId(), 'avec' => $avec, 'code' => $el->getCodeCommun() ?? ''];
+        return ['types' => array_values(array_intersect(self::TYPES, $p->getTypesCommuns())), 'porte' => $p->getEtapePorteuse()->getId(), 'avec' => $avec, 'code' => $p->getCodeCommun() ?? ''];
     }
 
+    /** Change dès qu'un partage de l'élément change : sert à ne pas écraser le choix d'un autre (T1). */
     public function empreinte(ElementMaquette $el): string
     {
-        return substr(md5(json_encode([$this->partage($el), $el->isPartageEcarte()], \JSON_THROW_ON_ERROR)), 0, 12);
+        $partages = $el->getPartages()->map($this->partage(...))->getValues();
+        sort($partages);
+        $ecartes = $el->getEtapes()->filter(static fn (ElementEtape $x) => $x->isPartageEcarte())->map(static fn (ElementEtape $x) => $x->getEtape()->getId())->getValues();
+        sort($ecartes);
+
+        return substr(md5(json_encode([$partages, $ecartes], \JSON_THROW_ON_ERROR)), 0, 12);
     }
 
     // ---------- contrôles ----------
@@ -283,7 +288,7 @@ class EtatMaquette
             }
         }
         if (!$x->getSectionCnu()) {
-            $add('modules', $ailleurs ? 'attention' : 'remplir', $ailleurs ? "$nom : section CNU absente (facultative, le module est porté par {$el->getEtapePorteuse()->getLibelle()})" : "section CNU de $nom", "$id:sectionCnu");
+            $add('modules', $ailleurs ? 'attention' : 'remplir', $ailleurs ? "$nom : section CNU absente (facultative, le module est porté par {$x->getPartage()->getEtapePorteuse()->getLibelle()})" : "section CNU de $nom", "$id:sectionCnu");
         }
         if ($complets && $x->getCoefficients()->isEmpty() && $u = $this->ues($x->getEtape(), $x->getSemestre())[0] ?? null) {
             $add('coef', 'attention', "$nom ne compte dans aucune UE", "$id:coef.{$u->getId()}");
@@ -296,7 +301,7 @@ class EtatMaquette
                 $add('heures', 'bloquant', "$nom : " . self::nbr($x->getHeure($t)) . " h de $t sans groupe, comptées pour 0", "$id:groupes.$t");
             }
         }
-        if ($x->isPartage() && (!$el->getEtapePorteuse() || !$el->dans($el->getEtapePorteuse()))) {
+        if ($x->isPartage() && !$x->getPartage()->getLignePorteuse()) {
             $add('heures', 'bloquant', "$nom : partagé, mais aucune étape ne porte les heures communes", "$id:partage");
         } elseif ($this->aPartager($x)) {
             $add('heures', 'bloquant', "$nom : commun aux parcours d'après son numéro ; le partager ou le garder séparé", "$id:partage");
@@ -409,7 +414,7 @@ class EtatMaquette
             'id' => $x->getId(), 'num' => $el->getCode() ?? '', 'nom' => $el->getLibelle(), 'nature' => $el->getNature()->value, 'code' => $x->getCodeApogee() ?? '',
             'opt' => $x->isOptionnel(), 'teds' => $el->isTeds(), 'cnu' => $x->getSectionCnu() ?? '', 'eval' => $x->getEvaluation(), 'type' => $x->getTypeEnseignement(), 'com' => $x->getCommentaire() ?? '',
             'perso' => $x->getHeures()['perso'] ?? 0, 'types' => $types, 'coef' => (object) $coef, 'hetd' => $this->hetd($x),
-            'ici' => $x->isPartage() && null !== $el->getEtapePorteuse(), 'partage' => $this->partage($el), 'empreinte' => $this->empreinte($el),
+            'partage' => $x->isPartage() ? $this->partage($x->getPartage()) : null, 'partages' => $this->partages($el), 'commun' => $x->getPartage()?->getCodeCommun() ?? '', 'empreinte' => $this->empreinte($el),
             'voisines' => array_map(static fn (ElementEtape $y) => $y->getEtape()->getId(), $this->voisines($x)),
             'proposer' => array_map(static fn (ElementEtape $y) => $y->getEtape()->getId(), $this->aPartager($x)),
         ];

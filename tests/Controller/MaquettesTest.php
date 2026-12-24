@@ -224,7 +224,7 @@ class MaquettesTest extends AvecDonneesDeDemo
         $x = $this->ligne('R3.40', self::FI_D);
         self::assertSame([self::FI_A, 6.0], [$x->portePar('CM')?->getEtape()->getLibelle(), $x->getHeure('CM')]);
         self::assertNotNull($this->ligne('R3.04', self::FA_A));
-        self::assertNull($this->element('R3.04')->getEtapePorteuse());
+        self::assertCount(0, $this->element('R3.04')->getPartages());
     }
 
     public function testUnNouveauModuleRejointCeluiDeMemeNumero(): void
@@ -280,7 +280,7 @@ class MaquettesTest extends AvecDonneesDeDemo
         $em = static::getContainer()->get(EtatMaquette::class)->empreinte($this->element('R3.01'));
         self::assertSame(200, $this->agir('separer', ['cle' => $this->cle('R3.01', self::FI_A), 'empreinte' => $em])[0]);
         $d = $this->ligne('R3.01', self::FI_D);
-        self::assertSame([false, 9.0, null, 'R301'], [$d->isPartage(), $d->getHeure('CM'), $d->getElement()->getEtapePorteuse(), $d->getElement()->getCodeCommun() ?? 'R301']);
+        self::assertSame([false, 9.0, null, 'R301'], [$d->isPartage(), $d->getHeure('CM'), $d->portePar('CM'), $d->getElement()->getPartages()->first() ? $d->getElement()->getPartages()->first()->getCodeCommun() : 'R301']);
     }
 
     public function testPartagerDApresLesNumeros(): void
@@ -292,10 +292,62 @@ class MaquettesTest extends AvecDonneesDeDemo
         self::assertSame(200, $statut);
         self::assertSame(self::FI_D, $this->ligne('R3.07', self::FI_A)->portePar('TD')->getEtape()->getLibelle());
         self::assertFalse($this->ligne('R3.07', self::FA_A)->isPartage(), 'l\'autre modalité n\'est pas concernée');
-        self::assertSame(409, $this->agir('partager_numeros', ['cles' => [$this->cle('R3.01', self::FA_A)], 'types' => ['CM'], 'porte' => (string) $this->etape(self::FA_A)->getId()])[0], 'un seul partage par module');
+        // l'alternance peut avoir le sien, ou rester séparée sans toucher à l'initial
         $em = static::getContainer()->get(EtatMaquette::class)->empreinte($this->element('R3.01'));
         [, $r] = $this->agir('garder_separe', ['cle' => $this->cle('R3.01', self::FA_A), 'empreinte' => $em]);
-        self::assertSame([], array_filter($this->etatEtape($r['etat'], self::FA_A)['controles'], static fn ($x) => str_starts_with($x['texte'], 'R3.01 : commun')));
+        foreach ([self::FA_A, self::FA_D] as $e) {
+            self::assertSame([], array_filter($this->etatEtape($r['etat'], $e)['controles'], static fn ($x) => str_starts_with($x['texte'], 'R3.01 : commun')));
+        }
+        self::assertTrue($this->ligne('R3.01', self::FI_A)->isPartage());
+        self::assertSame(409, $this->agir('partager_numeros', ['cles' => [$this->cle('R3.01', self::FA_A)], 'types' => ['CM'], 'porte' => (string) $this->etape(self::FA_A)->getId()])[0], 'gardé séparé');
+    }
+
+    /** R3.01 : 9 h de CM, 18 de TD, 24 de TP ; initial A (2 groupes de TD, 4 de TP) et D (1, 2), alternance A et D (1, 2). */
+    public function testDeuxPartagesPourUnMemeNumero(): void
+    {
+        $this->connecter('dleroy');
+        [$statut] = $this->agir('partager_numeros', ['cles' => [$this->cle('R3.01', self::FA_D)], 'types' => ['CM', 'TD'], 'porte' => (string) $this->etape(self::FA_A)->getId()]);
+        self::assertSame(200, $statut);
+        self::assertSame([self::FI_A, self::FA_A], $this->element('R3.01')->getPartages()->map(static fn ($p) => $p->getEtapePorteuse()->getLibelle())->getValues());
+        $service = static::getContainer()->get(EtatMaquette::class);
+        $hetd = fn (string $code = 'R3.01') => array_map(fn (string $e) => $service->hetd($this->ligne($code, $e)), [self::FI_A, self::FI_D, self::FA_A, self::FA_D]);
+        self::assertSame([13.5 + 36 + 96, 18.0 + 48, 13.5 + 18 + 48, 48.0], $hetd(), 'chaque étape selon son partage');
+        // les heures communes de l'un ne changent pas l'autre
+        $this->champ($this->cle('R3.01', self::FA_A), 'heures.CM', '9', '6');
+        self::assertSame([9.0, 9.0, 6.0, 6.0], array_map(fn (string $e) => $this->ligne('R3.01', $e)->getHeure('CM'), [self::FI_A, self::FI_D, self::FA_A, self::FA_D]));
+        self::assertSame(422, $this->champ($this->cle('R3.01', self::FA_D), 'heures.TD', '18', '5')[0]);
+        // une étape n'est que dans un partage : celle qui porte ne passe pas dans un autre, celle qui suit y passe
+        self::assertSame(422, $this->partager('R3.01', self::FI_D, [self::FI_A, self::FA_A], ['CM'], self::FI_A)[0]);
+        self::assertSame(200, $this->partager('R3.01', self::FI_A, [self::FI_D, self::FA_D], ['CM'], self::FI_A)[0]);
+        $d = $this->ligne('R3.01', self::FA_D);
+        self::assertSame([9.0, 18.0, self::FI_A], [$d->getHeure('CM'), (float) $d->getHeures()['TD'], $d->portePar('CM')->getEtape()->getLibelle()]);
+        self::assertCount(1, $this->element('R3.01')->getPartages(), 'celui de l\'alternance n\'avait plus qu\'une étape');
+        self::assertFalse($this->ligne('R3.01', self::FA_A)->isPartage());
+        // ne plus partager l'un laisse l'autre
+        $this->agir('partager_numeros', ['cles' => [$this->cle('R3.10', self::FA_A)], 'types' => ['TD'], 'porte' => (string) $this->etape(self::FA_D)->getId()]);
+        $this->em()->clear();
+        self::assertSame(200, $this->agir('separer', ['cle' => $this->cle('R3.10', self::FI_D), 'empreinte' => $service->empreinte($this->element('R3.10'))])[0]);
+        self::assertSame([false, false, true, true], array_map(fn (string $e) => $this->ligne('R3.10', $e)->isPartage(), [self::FI_A, self::FI_D, self::FA_A, self::FA_D]));
+    }
+
+    public function testCopierUneMaquetteQuiADeuxPartages(): void
+    {
+        $this->connecter('dleroy');
+        $this->agir('partager_numeros', ['cles' => [$this->cle('R3.01', self::FA_A)], 'types' => ['CM', 'TD'], 'porte' => (string) $this->etape(self::FA_D)->getId()]);
+        $m = $this->maquette();
+        self::assertSame(200, $this->json('/maquettes/creer', ['formation' => (string) $m->getFormation()->getId(), 'nom' => 'Copie', 'version' => '7', 'premiereAnnee' => '2028-2029', 'copie' => (string) $m->getId()])[0]);
+        $this->em()->clear();
+        $service = static::getContainer()->get(EtatMaquette::class);
+        [$a, $b] = array_map(static fn (Maquette $x) => $x->getElements()->findFirst(static fn ($i, $y) => 'R3.01' === $y->getCode()), [$this->maquette(), $this->maquette('Copie')]);
+        $lire = static fn (ElementMaquette $el) => [
+            $el->getPartages()->map(static fn ($p) => [$p->getTypesCommuns(), $p->getEtapePorteuse()->getLibelle(), $p->getCodeCommun()])->getValues(),
+            $el->getEtapes()->map(static fn (ElementEtape $x) => [$x->getEtape()->getLibelle(), $service->hetd($x), $x->portePar('CM')?->getEtape()->getLibelle()])->getValues(), $el->getCodesApogee()];
+        self::assertCount(2, $b->getPartages());
+        self::assertSame($lire($a), $lire($b));
+        self::assertSame($b->getMaquette(), $b->getPartages()->last()->getEtapePorteuse()->getMaquette());
+        self::assertSame(200, $this->json("/maquettes/{$b->getMaquette()->getId()}/supprimer", [])[0]);
+        $this->em()->clear();
+        self::assertCount(2, $this->element('R3.01')->getPartages());
     }
 
     // ---------- retraits ----------
@@ -328,7 +380,7 @@ class MaquettesTest extends AvecDonneesDeDemo
         self::assertTrue($this->agir('retirer', ['cle' => $cle, 'confirme' => true])[1]['defaire']);
         $this->em()->clear();
         self::assertNull($this->element('R3.10')->dans($this->etape(self::FI_D)));
-        self::assertNull($this->element('R3.10')->getEtapePorteuse(), 'plus qu\'une étape : plus de partage');
+        self::assertCount(0, $this->element('R3.10')->getPartages(), 'plus qu\'une étape : plus de partage');
         self::assertSame(404, $this->champ($cle, 'heures.TD', '15', '16')[0]);
         self::assertSame(200, $this->agir('defaire')[0]);
         $x = $this->ligne('R3.10', self::FI_D);
@@ -410,7 +462,7 @@ class MaquettesTest extends AvecDonneesDeDemo
         self::assertSame([$m->getEtapes()->count(), $m->getElements()->count(), $m->getParcours()], [$n->getEtapes()->count(), $n->getElements()->count(), $n->getParcours()]);
         $c = $n->getElements()->findFirst(static fn ($i, $x) => 'R3.01' === $x->getCode());
         self::assertSame($this->element('R3.01')->getId(), $c->getCopieDe()->getId());
-        self::assertSame([$n->getId(), 4, ['CM']], [$c->getEtapePorteuse()->getMaquette()->getId(), $c->getEtapes()->count(), $c->getTypesCommuns()]);
+        self::assertSame([$n->getId(), 4, ['CM']], [$c->getPartages()->first()->getEtapePorteuse()->getMaquette()->getId(), $c->getEtapes()->count(), $c->getPartages()->first()->getTypesCommuns()]);
         self::assertSame(2, $c->getEtapes()->first()->getCoefficients()->count());
         $service = static::getContainer()->get(EtatMaquette::class);
         self::assertSame($service->etat($m)['hetd'], $service->etat($n)['hetd']);
