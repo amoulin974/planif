@@ -92,3 +92,19 @@ def test_poles_a_deux_et_lecture_seule(ouvrir):
     b.wait_for_function("document.querySelector('[aria-label=\"Couleur, Données\"]').dataset.avant === '5'")
     aller(a, 'statuts')
     assert 'réservé aux administrateurs' in texte(a, '#b-ro') and a.get_by_label('Obligation, Vacataire').is_disabled()
+
+
+def test_annee_changee_ailleurs(ouvrir):
+    page = ouvrir('ilambert')
+    aller(page, 'statuts')
+    # l'année de travail change dans un autre onglet de la même session
+    autre = page.context.new_page()
+    autre.goto(page.url.split('/referentiels')[0] + '/annees')
+    autre.erreurs = []
+    autre.click('[data-k="choisir|2027-2028"]')
+    autre.wait_for_selector('.bandeau-annee')
+    ob = page.get_by_label('Obligation, Enseignant-chercheur')
+    ob.fill('200')
+    ob.press('Tab')
+    page.wait_for_selector('.i3-err')
+    assert 'Vous travaillez maintenant sur 2027-2028' in texte(page, '.i3-err')

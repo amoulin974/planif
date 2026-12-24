@@ -9,7 +9,7 @@
     let f = {form: voulue === 'toutes' || FORM(voulue) ? voulue : String((S.formations.find((x) => x.modif) || S.formations[0])?.id ?? ''), texte: '', statut: '', inc: false};
     let panneau = null, retrait = null, garde = null, fiche = null, q = '', anciennes = false, trouvees = null, msg = '', defaire = null;
 
-    const envoyer = async (quoi, corps) => { const r = await PL.envoyer(D.urls[quoi], corps, D.jeton); if (r.ok && r.etat) S = r.etat; return r; };
+    const envoyer = async (quoi, corps) => { const r = await PL.envoyer(D.urls[quoi], {annee: D.etat.annee, ...corps}, D.jeton); if (r.ok && r.etat) S = r.etat; return r; };
     const parId = (id) => S.personnes.find((p) => String(p.id) === String(id));
     const ro = () => f.form === 'toutes' || !FORM(f.form)?.modif;
     const formsDe = () => f.form === 'toutes' ? S.formations.map((x) => x.id) : [f.form];
@@ -17,7 +17,7 @@
     const statut = (id) => S.statuts.find((x) => String(x.id) === String(id)), ratt = (k) => S.rattachements.find((x) => x.cle === k);
     const libStatut = (id) => { const s = statut(id); return s ? s.nom + (s.desactive ? ' (désactivé)' : '') : ''; };
     const libRatt = (k) => { const r = ratt(k); return r ? r.nom + (r.archive ? ' (archivé)' : '') : ''; };
-    const manques = (p) => [!p.statut && 'statut', !p.ratt && 'rattachement', Number(p.dech) > 0 && !p.motif && 'motif de la décharge', !p.hp && 'code Hyperplanning'].filter(Boolean);
+    const manques = (p) => [!p.statut && 'statut', !p.ratt && 'rattachement', Number(p.dech) > 0 && p.motif === '' && 'motif de la décharge', !p.hp && 'code Hyperplanning'].filter(Boolean);
     // département de rattachement à prévenir : tout autre que celui de la formation
     const autreDept = (k) => k?.startsWith('dep-') && k !== FORM(f.form)?.departement ? ratt(k)?.nom ?? '' : '';
     const nomP = (p) => `${p.prenom} ${p.nom}`;
@@ -34,7 +34,7 @@
         const vide = (x) => x ? esc(x) : '<span class="pm-pastille attention"><span aria-hidden="true">⚠</span> à compléter</span>';
         const modules = mods.length ? `<button type="button" class="pm-lien" data-m="${p.id}" data-k="m|${p.id}" aria-expanded="${retrait?.id === p.id && retrait.voir}" title="${esc(mods.map((m) => m.nom).join(', '))}" aria-label="${pl(mods.length, 'module', 'modules')}, ${qui}">${mods.length}</button>` : '<span class="pm-discret">aucun</span>';
         const dech = Number(p.dech) > 0;
-        const cells = r ? `<td>${vide(libStatut(p.statut))}</td><td>${dech ? `${nbr(p.dech)} h, ${vide(p.motif)}` : p.dech === '' ? '<span class="pm-discret">non saisie</span>' : '<span class="pm-discret">aucune</span>'}</td><td>${vide(libRatt(p.ratt))}</td><td>${vide(p.hp)}</td>`
+        const cells = r ? `<td>${vide(libStatut(p.statut))}</td><td>${dech ? `${nbr(p.dech)} h${p.motif === undefined ? '' : `, ${vide(p.motif)}`}` : p.dech === '' ? '<span class="pm-discret">non saisie</span>' : '<span class="pm-discret">aucune</span>'}</td><td>${vide(libRatt(p.ratt))}</td><td>${vide(p.hp)}</td>`
             : `<td><select ${k('statut')} class="${alerte(!p.statut)}" aria-label="Statut, ${qui}">${optsStatut(p.statut, 'à choisir')}</select></td>
             <td><input ${k('dech')} class="en-h" inputmode="decimal" value="${nbr(p.dech)}" aria-label="Heures de décharge, ${qui}"> h <input ${k('motif')} class="en-motif${alerte(dech && !p.motif)}" value="${esc(p.motif)}" title="${esc(p.motif)}" maxlength="120" placeholder="motif à saisir" aria-label="Motif de la décharge, ${qui}"${dech ? '' : ' hidden'}></td>
             <td><select ${k('ratt')} class="${alerte(!p.ratt)}" aria-label="Rattachement, ${qui}">${optsRatt(p.ratt)}</select></td>
@@ -42,7 +42,7 @@
         const forms = f.form === 'toutes' ? `<td>${S.formations.filter((x) => p.f[x.id]).map((x) => esc(x.nom)).join(', ')}</td>` : '';
         const nom = `<strong>${esc(p.nom)} ${esc(p.prenom)}</strong>`, cols = r ? 8 : 8;
         const sous = retrait?.id !== p.id ? '' : `<tr class="en-ouvert"><td colspan="${cols}"><div class="en-detail" role="alert"><span>${retrait.voir ? `Modules${N}: ` : `⛔ ${nb(esc(retrait.erreur))} `}${lienModules(retrait.voir ? mods : retrait.modules)}</span><button type="button" class="pm-btn pm-petit" data-a="fermer-retrait">Fermer</button></div></td></tr>`;
-        return `<tr data-p="${p.id}"><th scope="row">${r ? nom : `<button type="button" class="en-nom" data-fiche="${p.id}" data-k="f|${p.id}" title="Modifier la fiche" aria-label="Modifier la fiche de ${qui}">${nom}</button>`} <code>${esc(p.ident)}</code>${p.login ? '' : ' <span class="pm-badge" title="Se connecte seulement si un compte local lui est ouvert">sans compte CAS</span>'}<span class="en-autre" data-autre="${p.id}">${r ? '' : prevenu(p)}</span></th>${forms}${cells}<td class="en-d">${modules}</td><td class="en-d">${h ? `${nbr(h)} h` : ''}</td>
+        return `<tr data-p="${p.id}"><th scope="row">${r ? nom : `<button type="button" class="en-nom" data-fiche="${p.id}" data-k="f|${p.id}" title="Modifier la fiche" aria-label="Modifier la fiche de ${qui}">${nom}</button>`} ${p.ident ? `<code>${esc(p.ident)}</code>` : ''}${p.login ? '' : ' <span class="pm-badge" title="Se connecte seulement si un compte local lui est ouvert">sans compte CAS</span>'}<span class="en-autre" data-autre="${p.id}">${r ? '' : prevenu(p)}</span></th>${forms}${cells}<td class="en-d">${modules}</td><td class="en-d">${h ? `${nbr(h)} h` : ''}</td>
             ${r ? '' : `<td><button type="button" class="pm-btn pm-petit pm-leger" data-x="${p.id}" data-k="x|${p.id}" aria-label="Retirer ${qui} de la formation" title="Retirer de la formation">×</button></td>`}</tr>${sous}`;
     }
     const prevenu = (p) => { const d = autreDept(p.ratt); return d ? `${esc(d)} sera prévenu d'un changement` : ''; };
@@ -144,7 +144,7 @@
 
     // ---------- ajouter : chercher d'abord, créer ensuite ----------
     const infos = (p) => [p.statut, p.ratt, p.formations.join(', ')].filter(Boolean).map(esc).join(' · ') || (p.ancienne && p.derniere ? `ancienne personne, dernière année ${esc(p.derniere)}` : `n'intervient pas en ${esc(S.annee)}`);
-    const puce = (p, lib = 'Ajouter') => { const ici = p.dans.map(String).includes(f.form), l = ici && lib === 'Ajouter' ? 'Voir' : lib; return `<li><span><strong>${esc(p.nom)} ${esc(p.prenom)}</strong> <code>${esc(p.ident)}</code></span><span class="pm-discret">${infos(p)}</span>${ici ? '<span class="pm-discret">✓ déjà dans la formation</span>' : ''}<button type="button" class="pm-btn pm-petit" data-${ici ? 'voir' : 'ajout'}="${p.id}" aria-label="${esc(l)} ${esc(nomP(p))}">${esc(l)}</button></li>`; };
+    const puce = (p, lib = 'Ajouter') => { const ici = p.dans.map(String).includes(f.form), l = ici && lib === 'Ajouter' ? 'Voir' : lib; return `<li><span><strong>${esc(p.nom)} ${esc(p.prenom)}</strong> ${p.ident ? `<code>${esc(p.ident)}</code>` : '<span class="pm-badge">sans compte CAS</span>'}</span><span class="pm-discret">${infos(p)}</span>${ici ? '<span class="pm-discret">✓ déjà dans la formation</span>' : ''}<button type="button" class="pm-btn pm-petit" data-${ici ? 'voir' : 'ajout'}="${p.id}" aria-label="${esc(l)} ${esc(nomP(p))}">${esc(l)}</button></li>`; };
     function resultats() {
         if (plat(q).length < 2) return '<p class="pm-discret">Tapez au moins deux lettres. La recherche porte sur toutes les personnes connues, de toutes les formations.</p>';
         if (!trouvees) return '<p class="pm-discret">Recherche…</p>';
@@ -155,7 +155,7 @@
     }
     let attente, tour = 0, valide = null;
     async function lancer() {
-        const n = ++tour, r = await fetch(D.urls.chercher, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Jeton': D.jeton}, body: JSON.stringify({formation: f.form, q, anciennes: anciennes ? '1' : ''})}).then((x) => x.json()).catch(() => ({erreur: 'Le serveur ne répond pas : vérifiez votre connexion, puis recommencez.'}));
+        const n = ++tour, r = await fetch(D.urls.chercher, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Jeton': D.jeton}, body: JSON.stringify({annee: D.etat.annee, formation: f.form, q, anciennes: anciennes ? '1' : ''})}).then((x) => x.json()).catch(() => ({erreur: 'Le serveur ne répond pas : vérifiez votre connexion, puis recommencez.'}));
         if (n !== tour || !$('p-res')) return; // une recherche plus récente est partie
         trouvees = r; $('p-res').innerHTML = resultats(); $('p-nb').textContent = r.personnes ? pl(r.personnes.length, 'résultat', 'résultats') : '';
         if (valide) { valide = null; if (r.personnes?.length === 1) $('p-res').querySelector('button').click(); }

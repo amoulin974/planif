@@ -22,6 +22,12 @@ use App\Tests\AvecDonneesDeDemo;
 /** Administration › Référentiels (UC-18) : droits par onglet, désactiver ou supprimer, conflits, effets dans l'entête d'un module ; archivage d'un département. */
 class ReferentielsTest extends AvecDonneesDeDemo
 {
+    /** Comme le navigateur : l'année affichée part avec chaque demande */
+    protected function json(string $url, array $corps, string $jeton = 'csrf-token'): array
+    {
+        return parent::json($url, preg_match('~^/(enseignants|referentiels)/~', $url) ? $corps + ['annee' => $this->em()->getRepository(Annee::class)->findOneBy(['parDefaut' => true])->getCode()] : $corps, $jeton);
+    }
+
     private const PREFIXES = [Statut::class => 'sta', TypeSalle::class => 'sal', Pole::class => 'pol', Departement::class => 'dep', Composante::class => 'cmp'];
 
     private function cle(string $classe, string $nom): string
@@ -182,5 +188,18 @@ class ReferentielsTest extends AvecDonneesDeDemo
         $em->getRepository(PersonneAnnee::class)->findOneBy(['personne' => $this->personne('groux')])->setAnnee($em->getRepository(Annee::class)->findOneBy(['code' => '2025-2026']));
         $this->em()->flush();
         self::assertSame(200, $this->json('/formations/archiver', ['cle' => 'dep-' . $gim->getId(), 'archive' => '1'])[0], 'une année close ne retient pas');
+    }
+
+    public function testAnneeChangeeDansUnAutreOnglet(): void
+    {
+        $this->connecter('ilambert');
+        $s = $this->cle(Statut::class, 'Enseignant-chercheur');
+        foreach (['champ' => ['objet' => $s, 'champ' => 'obligation', 'avant' => '192', 'valeur' => '200'], 'creer' => ['genre' => 'statut', 'nom' => 'ATER'], 'desactiver' => ['objet' => $s, 'desactive' => '1'], 'supprimer' => ['objet' => $s]] as $quoi => $corps) {
+            foreach (['2027-2028', ''] as $annee) {
+                self::assertSame(409, $this->json("/referentiels/$quoi", $corps + ['annee' => $annee])[0], $quoi);
+            }
+        }
+        self::assertNull($this->em()->getRepository(Statut::class)->findOneBy(['nom' => 'ATER']));
+        self::assertSame(200, $this->champ($s, 'obligation', '192', '200')[0]);
     }
 }

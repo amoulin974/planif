@@ -11,7 +11,7 @@
     const F = () => S.formations.find((x) => String(x.id) === form);
     const liste = () => o === 'poles' ? F()?.poles ?? [] : S[o], par = (k) => liste().find((x) => x.cle === k);
     const droit = () => !S.close && (o === 'poles' ? !!F()?.modif : S.admin), dis = () => droit() ? '' : ' disabled';
-    const envoyer = async (quoi, corps) => { const r = await PL.envoyer(D.urls[quoi], corps, D.jeton); if (r.ok) S = r.etat; return r; };
+    const envoyer = async (quoi, corps) => { const r = await PL.envoyer(D.urls[quoi], {annee: D.etat.annee, ...corps}, D.jeton); if (r.ok) S = r.etat; return r; };
 
     // ---------- cellules ----------
     const txt = (c, x, cl, lib, v = x[c], plus = '', ok = droit()) => `<input class="${cl}" data-c="${c}" data-k="${c}|${x.cle}" data-avant="${esc(v)}" value="${esc(['obligation', 'plafond'].includes(c) ? nbr(v) : v)}" aria-label="${esc(lib)}, ${esc(x.nom)}"${plus}${ok ? '' : ' disabled'}>`;

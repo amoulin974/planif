@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Entity\Annee;
 use App\Entity\Personne;
 use App\Service\Refus;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -24,6 +25,14 @@ trait EnregistrementJson
             return new JsonResponse($action($corps));
         } catch (Refus $e) {
             return new JsonResponse(['erreur' => $e->getMessage()] + $e->details, $e->statut);
+        }
+    }
+
+    /** Année de travail changée dans un autre onglet : on n'écrit pas dans une année que l'écran ne montre pas. @param array<string, string> $c */
+    private function memeAnnee(array $c, Annee $a): void
+    {
+        if ($a->getCode() !== ($c['annee'] ?? '')) {
+            throw new Refus('Vous travaillez maintenant sur ' . $a->getCode() . ' : rechargez la page.', 409);
         }
     }
 

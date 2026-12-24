@@ -58,12 +58,12 @@ class Enseignants
             if ($dans) {
                 // mail, téléphone et identifiant RH : seulement à qui peut ouvrir la fiche
                 $ouvre = (bool) array_filter($modifiables, static fn (Formation $f) => isset($dans[$f->getId()]));
-                $personnes[] = $this->personne($p, $fiches[$id] ?? null) + ['f' => $dans]
+                $personnes[] = $this->personne($p, $fiches[$id] ?? null, $ouvre, $this->voitMotif($moi, $a, $formations, $dans, $fiches[$id] ?? null)) + ['f' => $dans]
                     + ($ouvre ? ['mail' => $p->getCourriel() ?? '', 'tel' => $p->getTelephone() ?? '', 'rh' => $p->getIdentifiantRh() ?? ''] : []);
             }
             foreach ($modifiables as $f) {
                 if (isset($avant[$id][$f->getId()]) && !isset($presences[$id][$f->getId()])) {
-                    $absents[$f->getId()][] = $this->personne($p, $this->completee($fiches[$id] ?? null, $fichesPrec[$id] ?? null));
+                    $absents[$f->getId()][] = $this->personne($p, $this->completee($fiches[$id] ?? null, $fichesPrec[$id] ?? null), false, true);
                 }
             }
         }
@@ -80,19 +80,53 @@ class Enseignants
             'rattachements' => $this->rattachements(),
             'personnes' => $personnes,
             'absents' => (object) $absents,
-            'avis' => array_map(static fn (AvisDepartement $x) => [
-                'id' => $x->getId(), 'departement' => $x->getDepartement()->getNom(), 'personne' => $x->getPersonne()->getNomComplet(), 'champ' => $x->getChamp(),
-                'avant' => $x->getAvant() ?? '', 'apres' => $x->getApres() ?? '', 'auteur' => $x->getAuteur()?->getNomComplet() ?? '', 'date' => $x->getDate()->format('d/m/Y'),
-            ], $this->avisNonLus($moi, $a)),
+            'avis' => array_map(fn (AvisDepartement $x) => $this->avis($moi, $a, $x), $this->avisNonLus($moi, $a)),
         ];
     }
 
     /** @return array<string, mixed> */
-    private function personne(Personne $p, ?PersonneAnnee $x): array
+    private function personne(Personne $p, ?PersonneAnnee $x, bool $ouvre, bool $motif): array
     {
         return [
-            'id' => $p->getId(), 'ident' => $p->getLoginCas() ?? $p->getIdentifiantRh() ?? '', 'login' => $p->getLoginCas() ?? '', 'nom' => $p->getNom(), 'prenom' => $p->getPrenom(),
-            'statut' => self::valeur($x, 'statut'), 'dech' => self::valeur($x, 'dech'), 'motif' => self::valeur($x, 'motif'), 'ratt' => self::valeur($x, 'ratt'), 'hp' => $p->getCodeHyperplanning() ?? '',
+            'id' => $p->getId(), 'ident' => $p->getLoginCas() ?? ($ouvre ? $p->getIdentifiantRh() : null) ?? '', 'login' => $p->getLoginCas() ?? '', 'nom' => $p->getNom(), 'prenom' => $p->getPrenom(),
+            'statut' => self::valeur($x, 'statut'), 'dech' => self::valeur($x, 'dech'), 'ratt' => self::valeur($x, 'ratt'), 'hp' => $p->getCodeHyperplanning() ?? '',
+        ] + ($motif ? ['motif' => self::valeur($x, 'motif')] : []);
+    }
+
+    /**
+     * Le motif d'une décharge peut toucher à la vie privée : seulement pour qui a la modification sur une formation de la personne
+     * ou sur son rattachement, même une année close ; les autres voient les heures.
+     *
+     * @param list<Formation>   $formations
+     * @param array<int, mixed> $dans       par formation
+     */
+    private function voitMotif(Personne $moi, Annee $a, array $formations, array $dans, ?PersonneAnnee $x): bool
+    {
+        foreach ($formations as $f) {
+            if (isset($dans[$f->getId()]) && $this->droits->surNoeud($moi, $a, $f, true)) {
+                return true;
+            }
+        }
+        $n = $x?->getDepartement() ?? $x?->getComposante();
+
+        return $n && $this->droits->surNoeud($moi, $a, $n, true);
+    }
+
+    /** Un avis, sans le motif de la décharge pour qui n'a pas la modification sur le département. @return array<string, mixed> */
+    private function avis(Personne $moi, Annee $a, AvisDepartement $x): array
+    {
+        $valeurs = [$x->getAvant() ?? '', $x->getApres() ?? ''];
+        if (!$this->droits->surNoeud($moi, $a, $x->getDepartement(), true)) {
+            $valeurs = array_map(static fn (string $v) => match ($x->getChamp()) {
+                self::CHAMPS['motif'] => '' === $v ? '' : 'non affiché',
+                self::CHAMPS['dech'] => (string) preg_replace('/ h,.*$/su', ' h', $v),
+                default => $v,
+            }, $valeurs);
+        }
+
+        return [
+            'id' => $x->getId(), 'departement' => $x->getDepartement()->getNom(), 'personne' => $x->getPersonne()->getNomComplet(), 'champ' => $x->getChamp(),
+            'avant' => $valeurs[0], 'apres' => $valeurs[1], 'auteur' => $x->getAuteur()?->getNomComplet() ?? '', 'date' => $x->getDate()->format('d/m/Y'),
         ];
     }
 
@@ -104,8 +138,8 @@ class Enseignants
         if (mb_strlen($q) < 2) {
             return ['personnes' => [], 'anciennes' => 0, 'encore' => 0];
         }
-        $trouvees = array_values(array_filter($this->em->getRepository(Personne::class)->findBy([], ['nom' => 'ASC', 'prenom' => 'ASC']), static fn (Personne $p) => str_contains(
-            self::plat(implode(' ', [$p->getPrenom(), $p->getNom(), $p->getPrenom(), $p->getLoginCas(), $p->getIdentifiantRh()])), $q)));
+        $trouvees = array_values(array_filter($this->em->getRepository(Personne::class)->findBy([], ['nom' => 'ASC', 'prenom' => 'ASC']), static fn (Personne $p) => str_contains(self::plat(implode(' ', [$p->getPrenom(), $p->getNom(), $p->getPrenom(), $p->getLoginCas()])), $q)
+            || (null !== $p->getIdentifiantRh() && self::plat($p->getIdentifiantRh()) === $q))); // l'identifiant RH, seulement en entier : il ne se devine pas
         $l = $this->resumes($trouvees, $a);
         $actives = array_values(array_filter($l, static fn (array $x) => $anciennes || !$x['ancienne']));
 
@@ -155,7 +189,7 @@ class Enseignants
             $x = $fiches[$p->getId()] ?? null;
 
             return [
-                'id' => $p->getId(), 'nom' => $p->getNom(), 'prenom' => $p->getPrenom(), 'ident' => $p->getLoginCas() ?? $p->getIdentifiantRh() ?? '',
+                'id' => $p->getId(), 'nom' => $p->getNom(), 'prenom' => $p->getPrenom(), 'ident' => $p->getLoginCas() ?? '',
                 'statut' => $x?->getStatut()?->getNom() ?? '', 'ratt' => $ratt[self::valeur($x, 'ratt')] ?? '',
                 'formations' => array_values(array_map(static fn (int $f) => $noms[$f], array_keys($presences[$p->getId()] ?? []))),
                 'dans' => array_keys($presences[$p->getId()] ?? []),
