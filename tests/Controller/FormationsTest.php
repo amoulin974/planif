@@ -16,6 +16,12 @@ use App\Tests\AvecDonneesDeDemo;
 /** Administration › Formations (UC-13, UC-14) : droits, refus du serveur, conflits, rattachement des années passées, journal. */
 class FormationsTest extends AvecDonneesDeDemo
 {
+    /** L'écran envoie l'année qu'il affiche. */
+    protected function json(string $url, array $corps, string $jeton = 'csrf-token'): array
+    {
+        return parent::json($url, $corps + ['annee' => '2026-2027'], $jeton);
+    }
+
     private function cle(string $classe, string $nom): string
     {
         return FicheDroits::cle($this->em()->getRepository($classe)->findOneBy(['nom' => $nom]));
@@ -74,6 +80,19 @@ class FormationsTest extends AvecDonneesDeDemo
         self::assertSame('BUT-A', $r['actuel']);
         self::assertStringContainsString('par Damien Leroy', $r['erreur']);
         self::assertSame(200, $this->champ($but, 'codeHyperplanning', 'BUT-A', 'BUT-B')[0], 'en connaissance de cause');
+    }
+
+    /** Année de travail changée dans un autre onglet : on n'écrit pas dans une année que l'écran ne montre pas. */
+    public function testAnneeChangeeDansUnAutreOnglet(): void
+    {
+        $this->connecter('dleroy');
+        $but = $this->cle(Formation::class, 'BUT Informatique');
+        foreach (['2027-2028', ''] as $annee) {
+            [$statut, $r] = $this->json('/formations/champ', ['annee' => $annee, 'cle' => $but, 'champ' => 'nom', 'avant' => 'BUT Informatique', 'valeur' => 'x']);
+            self::assertSame(409, $statut);
+            self::assertStringContainsString('Vous travaillez maintenant sur 2026-2027', $r['erreur']);
+        }
+        self::assertSame(409, $this->json('/formations/creer', ['annee' => '2027-2028', 'genre' => 'departement', 'nom' => 'x'])[0]);
     }
 
     public function testValeursRefusees(): void

@@ -83,6 +83,12 @@ class PromotionController extends AbstractController
         return $this->enregistrer($request, fn (array $c) => $this->promotions->creer($this->moi(), $this->annee(), $c['formation'] ?? '', $c['lignes'] ?? []));
     }
 
+    #[Route('/promotions/completer', name: 'promotions_completer', methods: ['POST'])]
+    public function completer(Request $request): JsonResponse
+    {
+        return $this->enregistrer($request, fn (array $c) => $this->promotions->completer($this->moi(), $c['id'] ?? '', $c['s'] ?? '', $c['etape'] ?? ''));
+    }
+
     #[Route('/promotions/supprimer', name: 'promotions_supprimer', methods: ['POST'])]
     public function supprimer(Request $request): JsonResponse
     {
@@ -135,6 +141,9 @@ class PromotionController extends AbstractController
             return new JsonResponse(['erreur' => 'Requête incomplète.'], 400);
         }
         try {
+            if (!isset($c['page'])) {
+                $this->annees->exigerAffichee($c['annee'] ?? '');
+            }
             $r = $action($c);
             $p = isset($c['page']) ? $this->acces->promotion($c['page']) : null;
             if ($p && !$this->organisation->visible($this->moi(), $p->getAnnee(), $p->getFormation())) {

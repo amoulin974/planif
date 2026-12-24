@@ -26,6 +26,7 @@ class PagePromotion
         private readonly VolumePromotion $volumes,
         private readonly Calendrier $calendrier,
         private readonly Annulation $annulation,
+        private readonly Promotions $promotions,
     ) {
     }
 
@@ -40,6 +41,8 @@ class PagePromotion
             'formation' => $p->getFormation()->getNom(), 'maquette' => $p->getMaquette()?->getNom(), 'exception' => $p->isMaquetteParException(),
             'semestre' => $p->getSemestre(), 'parcours' => $p->getParcours(), 'etape' => $p->getEtape()?->getLibelle(),
             'modalite' => match ($p->getModalite()) { Modalite::Initial => 'Formation initiale', Modalite::Alternance => 'Alternance', Modalite::Commune => 'Initial et alternance ensemble', null => null },
+            // promotion reprise d'avant les étapes : semestre et étape à choisir (1.2.1)
+            'etapes' => $p->getEtape() ? null : $this->promotions->etapesPossibles($p),
             'effectif' => $p->getEffectif() ? (string) $p->getEffectif() : '', 'codeHyperplanning' => $p->getCodeHyperplanning() ?? '',
             'etat' => $p->getEtat()->value, 'depuis' => $p->getEtatDepuis()?->format('d/m/Y'),
             'volume' => ['propre' => AccesPromotion::nombre($this->volumes->propre($p)), 'valeur' => AccesPromotion::nombre($p->getVolumeMaximal()), 'herite' => AccesPromotion::nombre($herite), 'de' => $de],
@@ -137,6 +140,9 @@ class PagePromotion
         $num = 'S' . (int) (new \DateTimeImmutable($lundi))->format('W');
         $this->acces->sansEcraser(AccesPromotion::cle($p), "$champ $lundi", $c['avant'] ?? '', $actuel, 'cours' === $champ ? ('1' === $actuel ? 'cours' : 'pas de cours') : null);
         $touches = 'cours' === $champ && '0' === $v ? ($this->seances($p, new \DateTimeImmutable($lundi))[$lundi] ?? []) : [];
+        if ($touches) { // la semaine se griserait dans leur grille, sans qu'on puisse y replacer les séances d'un module figé
+            $this->acces->exigerModules(array_filter($this->changement->modules($p), static fn (Module $m) => isset($touches[$m->getNomUsuel()])));
+        }
         if ($touches && '1' !== ($c['confirme'] ?? '')) {
             throw new Refus('À confirmer.', 422, ['confirmer' => ['num' => $num, 'modules' => array_map(static fn (string $nom, float $n) => ['nom' => $nom, 'n' => $n], array_keys($touches), $touches)]]);
         }

@@ -16,7 +16,7 @@
     function toast(texte, jeton) {
         const t = $('toast'); if (!texte) { t.hidden = true; return; } t.innerHTML = `<span>${nb(esc(texte))}</span>${jeton ? '<button type="button" id="defaire">Annuler</button>' : ''}`;
         t.hidden = false; clearTimeout(minuterie); minuterie = setTimeout(() => { if (t.matches(':focus-within, :hover')) minuterie = setTimeout(() => { t.hidden = true; }, 5000); else t.hidden = true; }, jeton ? 12000 : 7000);
-        if (jeton) $('defaire').addEventListener('click', async () => { $('defaire').disabled = true; const r = await demander('annuler', {jeton}); if (r.ok) dessiner(); toast(r.ok ? r.message : r.erreur); $('titre').focus({preventScroll: true}); });
+        if (jeton) $('defaire').addEventListener('click', async () => { $('defaire').disabled = true; const avant = S.etapes, r = await demander('annuler', {jeton}); if (r.ok && !S.etapes !== !avant) return recharger(r); if (r.ok) dessiner(); toast(r.ok ? r.message : r.erreur); $('titre').focus({preventScroll: true}); });
     }
     /** Une action hors des champs : dessine et montre le message, avec « Annuler » si le serveur le permet. */
     async function agir(quoi, corps, focus) {
@@ -187,6 +187,14 @@
     });
     addEventListener('beforeunload', (ev) => { if (erreurs.size || [...pp.querySelectorAll('.pp-id-ajout')].some((t) => t.value.trim())) ev.preventDefault(); });
 
+    // semestre et étape choisis : l'entête change, la page se recharge et garde le message avec « Annuler »
+    const recharger = (r) => { try { sessionStorage.setItem('planif-promo-message', JSON.stringify([S.id, r.message, r.annuler])); } catch (e) { /* stockage indisponible */ } location.reload(); };
+    $('completer')?.addEventListener('click', async () => {
+        const c = $('i-etape'); if (!c.value) { c.focus(); return; } const [s, etape] = c.value.split('|'), b = $('completer'); b.disabled = true;
+        const r = await demander('completer', {id: page, s, etape}); b.disabled = false; if (r.ok) recharger(r); else toast(r.erreur);
+    });
+
     dessiner();
+    try { const m = JSON.parse(sessionStorage.getItem('planif-promo-message')); sessionStorage.removeItem('planif-promo-message'); if (m?.[0] === S.id) toast(m[1], m[2]); } catch (e) { /* stockage indisponible */ }
     try { const o = sessionStorage.getItem('planif-promo-onglet'); if (o && $(o)) ouvrir($(o)); } catch (e) { /* stockage indisponible */ }
 })();

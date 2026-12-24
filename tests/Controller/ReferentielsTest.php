@@ -174,13 +174,13 @@ class ReferentielsTest extends AvecDonneesDeDemo
         $this->em()->getRepository(PersonneAnnee::class)->findOneBy(['personne' => $this->personne('groux')])->setDepartement($gim);
         $this->em()->flush();
         $this->connecter('ilambert');
-        [$statut, $r] = $this->json('/formations/archiver', ['cle' => 'dep-' . $gim->getId(), 'archive' => '1']);
+        [$statut, $r] = $this->json('/formations/archiver', ['annee' => '2026-2027', 'cle' => 'dep-' . $gim->getId(), 'archive' => '1']);
         self::assertSame(422, $statut);
         self::assertStringContainsString('1 personne en 2026-2027', $r['erreur']);
         // la même personne, rattachée l'année d'avant, close
         $em = $this->em();
         $em->getRepository(PersonneAnnee::class)->findOneBy(['personne' => $this->personne('groux')])->setAnnee($em->getRepository(Annee::class)->findOneBy(['code' => '2025-2026']));
         $this->em()->flush();
-        self::assertSame(200, $this->json('/formations/archiver', ['cle' => 'dep-' . $gim->getId(), 'archive' => '1'])[0], 'une année close ne retient pas');
+        self::assertSame(200, $this->json('/formations/archiver', ['annee' => '2026-2027', 'cle' => 'dep-' . $gim->getId(), 'archive' => '1'])[0], 'une année close ne retient pas');
     }
 }

@@ -33,7 +33,7 @@
     async function envoyer(quoi, corps) {
         statut('encours', 'Enregistrement…');
         try {
-            const r = await fetch(D.urls[quoi], {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Jeton': D.jeton}, body: JSON.stringify(corps)});
+            const r = await fetch(D.urls[quoi], {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Jeton': D.jeton}, body: JSON.stringify({annee: S.annee, ...corps})});
             const d = await r.json();
             if (r.ok) { S = d.etat; statut('ok', `Enregistré à ${heure()}`); return {ok: true, ...d}; }
             statut('ko', 'Pas enregistré');

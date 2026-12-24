@@ -60,6 +60,7 @@ class FormationController extends AbstractController
             return new JsonResponse(['erreur' => 'Requête incomplète.'], 400);
         }
         try {
+            $this->annees->exigerAffichee($corps['annee'] ?? '');
             $r = $action($corps);
         } catch (Refus $e) {
             return new JsonResponse(['erreur' => $e->getMessage()] + $e->details, $e->statut);
