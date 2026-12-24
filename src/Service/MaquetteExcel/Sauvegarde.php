@@ -30,6 +30,8 @@ class Sauvegarde
         'ue' => [Ue::class, ['etape_id' => 'etape']],
         'element_etape' => [ElementEtape::class, ['etape_id' => 'etape', 'element_id' => 'element_maquette']],
         'coefficient' => [Coefficient::class, ['ue_id' => 'ue', 'element_id' => 'element_etape']],
+        // code Apogée des modules de planification, qui suit celui de la maquette ; une année close n'en fait pas partie
+        'module_element' => [ModuleElement::class, []],
     ];
 
     private readonly Connection $db;
@@ -52,6 +54,7 @@ class Sauvegarde
             'ue' => "etape_id IN ($etapes)",
             'element_etape' => "etape_id IN ($etapes)",
             'coefficient' => "ue_id IN (SELECT id FROM ue WHERE etape_id IN ($etapes))",
+            'module_element' => "element_id IN (SELECT id FROM element_maquette WHERE maquette_id = :m) AND module_id IN (SELECT o.id FROM module o JOIN annee a ON a.id = o.annee_id WHERE a.etat <> 'close')",
         ];
         $r = [];
         foreach ($ou as $table => $condition) {
@@ -118,17 +121,30 @@ class Sauvegarde
                     if ('partage' === $t) {
                         $this->db->update('element_etape', ['partage_id' => null], ['partage_id' => $id]);
                     }
+                    if ('element_maquette' === $t) {
+                        $this->db->update($t, ['copie_de_id' => null], ['copie_de_id' => $id]);
+                    }
                     $this->db->delete($t, ['id' => $id]);
                     unset($photo[$t][$id]);
                 }
             }
         }
         // les numéros sont uniques : les libérer avant de les remettre
-        foreach (array_keys($difference['avant']['element_maquette'] ?? []) as $id) {
-            $this->db->update('element_maquette', ['code' => null], ['id' => $id]);
+        $ailleurs = static fn (string $t, array $l) => 'element_maquette' === $t && (int) $l['maquette_id'] !== $maquette;
+        foreach ($difference['avant']['element_maquette'] ?? [] as $id => $l) {
+            if (!$ailleurs('element_maquette', $l)) {
+                $this->db->update('element_maquette', ['code' => null], ['id' => $id]);
+            }
         }
         foreach (array_keys(self::TABLES) as $t) {
             foreach ($difference['avant'][$t] ?? [] as $id => $l) {
+                if ($ailleurs($t, $l)) { // élément d'une autre maquette, copié de celle-ci : seul son lien avait été perdu
+                    $this->db->executeStatement('UPDATE element_maquette SET copie_de_id = :de WHERE id = :id AND copie_de_id IS NULL', ['de' => $l['copie_de_id'], 'id' => $id]);
+                    continue;
+                }
+                if ('module_element' === $t && !isset($photo[$t][$id])) { // module supprimé, ou année close depuis
+                    continue;
+                }
                 isset($photo[$t][$id]) ? $this->db->update($t, array_diff_key($l, ['id' => 0]), ['id' => $id]) : $this->db->insert($t, $l);
             }
         }

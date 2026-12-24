@@ -118,15 +118,15 @@ class ElementMaquette
     }
 
     /**
-     * Heures étudiant par type de l'étape qui a ce code Apogée ; à défaut, de l'étape qui porte le partage de ce code commun, sinon de la première (3.6.1).
+     * Heures étudiant par type de l'étape qui a ce code Apogée ; à défaut, de l'étape qui porte le partage de ce code commun, puis de $etape, sinon de la première (3.6.1).
      *
      * @return array<string, float>
      */
-    public function getHeuresPour(?string $codeApogee): array
+    public function getHeuresPour(?string $codeApogee, ?Etape $etape = null): array
     {
         $x = $this->etapes->findFirst(static fn ($i, ElementEtape $y) => null !== $codeApogee && $y->getCodeApogee() === $codeApogee)
             ?? $this->partages->findFirst(static fn ($i, Partage $p) => null !== $codeApogee && $p->getCodeCommun() === $codeApogee)?->getLignePorteuse()
-            ?? ($this->etapes->first() ?: null);
+            ?? ($etape ? $this->dans($etape) : null) ?? ($this->etapes->first() ?: null);
         $r = [];
         foreach ($x ? ['CM', 'TD', 'TP'] : [] as $t) {
             if ($h = $x->getHeure($t)) {
