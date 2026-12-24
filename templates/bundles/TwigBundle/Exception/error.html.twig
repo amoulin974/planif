@@ -1,0 +1,27 @@
+{# Page d'erreur en français ; sans menu ni base de données, pour s'afficher même quand quelque chose ne marche pas. #}
+{% set messages = {
+    403: ["Vous n'avez pas accès à cette page", "Vos droits ne le permettent pas, ou pas pour l'année choisie. Demandez-les à la personne responsable du département."],
+    404: ["Page introuvable", "L'adresse est fausse, ou l'élément a été supprimé."],
+} %}
+{% set m = messages[status_code] ?? ["La planif a rencontré une erreur", "Rien n'est perdu de ce qui était déjà enregistré. Réessayez ; si l'erreur revient, notez ce que vous faisiez et prévenez l'administrateur."] %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ m[0] }} — La planif</title>
+    <link rel="stylesheet" href="{{ asset('charte/charte-planif.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+</head>
+<body>
+    <main class="acces-page">
+        <div class="acces-barre">La planif</div>
+        <div class="acces">
+            <h1>{{ m[0] }}</h1>
+            <p>{{ m[1]|replace({' ;': '\u00a0;'}) }}</p>
+            <div class="acces-actions"><a class="bouton bouton-principal" href="{{ app.request ? app.request.basePath : '' }}/">Revenir à La planif</a></div>
+            <p class="discret">Erreur {{ status_code }}</p>
+        </div>
+    </main>
+</body>
+</html>
