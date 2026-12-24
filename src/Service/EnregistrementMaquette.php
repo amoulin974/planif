@@ -31,7 +31,7 @@ class EnregistrementMaquette
     /** champs d'un module qui sont les mêmes dans toutes ses étapes */
     private const COMMUNS = ['libelle' => 'Libellé', 'nature' => 'Nature', 'teds' => 'TEDS'];
 
-    public function __construct(private readonly EntityManagerInterface $em, private readonly EtatMaquette $etat, private readonly JournalMaquette $journal)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly EtatMaquette $etat, private readonly JournalMaquette $journal, private readonly CodesModules $codes)
     {
     }
 
@@ -310,25 +310,11 @@ class EnregistrementMaquette
         return $m->getElements()->findFirst(static fn ($i, ElementMaquette $e) => null !== $e->getCode() && JournalMaquette::plat($e->getCode()) === JournalMaquette::plat($numero));
     }
 
-    /** Le code Apogée choisi par les modules de l'année suit celui de la maquette (3.4.1). */
     private function changerCodeApogee(ElementEtape $x, ?string $code): void
     {
         $ancien = $x->getCodeApogee();
         $x->setCodeApogee($code);
-        $this->suivreCode($x->getElement(), $ancien, $code);
-    }
-
-    private function suivreCode(ElementMaquette $el, ?string $ancien, ?string $nouveau): void
-    {
-        if (null === $ancien || \in_array($ancien, $el->getCodesApogee(), true) || !$l = $this->em->getRepository(ModuleElement::class)->findBy(['element' => $el, 'codeApogee' => $ancien])) {
-            return;
-        }
-        if (null === $nouveau) {
-            throw new Refus("Le code $ancien sert à des modules : " . implode(', ', array_map(static fn (ModuleElement $me) => self::nomPlanif($me->getModule()), $l)) . '. Remplacez-le, sans le vider.');
-        }
-        foreach ($l as $me) {
-            $me->setCodeApogee($nouveau);
-        }
+        $this->codes->suivre($x->getElement(), [[$ancien, $code, $x->getEtape()]]);
     }
 
     private function codeUtilise(ElementMaquette $el, ?string $code): bool
@@ -665,6 +651,9 @@ class EnregistrementMaquette
         $el = $x->getElement();
         $x->getEtape()->retirerElement($x);
         if (1 === $el->getEtapes()->count()) {
+            foreach ($this->copies($el) as $c) { // la base le ferait aussi
+                $c->setCopieDe(null);
+            }
             $el->getMaquette()->retirerElement($el);
 
             return;
@@ -674,6 +663,12 @@ class EnregistrementMaquette
             $x->setPartage(null);
             $this->apresDepart($p, $x->getEtape());
         }
+    }
+
+    /** Éléments d'autres maquettes copiés de celui-ci. @return list<ElementMaquette> */
+    private function copies(ElementMaquette $el): array
+    {
+        return $el->getId() ? $this->em->getRepository(ElementMaquette::class)->findBy(['copieDe' => $el]) : [];
     }
 
     /** Une étape vient de quitter ce partage : il s'arrête s'il n'en reste qu'une ; s'il ne garde qu'un code, une autre étape en répond. */
@@ -721,7 +716,7 @@ class EnregistrementMaquette
         return ['genre' => 'ele', 'etape' => $x->getEtape()->getId(), 'semestre' => $x->getSemestre(), 'code' => $x->getCodeApogee(), 'heures' => $this->heuresPropres($x), 'groupes' => $x->getGroupes(),
             'cnu' => $x->getSectionCnu(), 'cnu2' => $x->getSectionCnu2(), 'evaluation' => $x->getEvaluation(), 'type' => $x->getTypeEnseignement(), 'commentaire' => $x->getCommentaire(), 'opt' => $x->isOptionnel(), 'rang' => $x->getRang(), 'coefs' => $coefs,
             'element' => ['id' => $el->getId(), 'code' => $el->getCode(), 'libelle' => $el->getLibelle(), 'nature' => $el->getNature()->value, 'horsUe' => $el->isHorsUe(), 'mode' => $el->getModeSuivi()?->value, 'teds' => $el->isTeds(),
-                'parcours' => $el->getParcours(), 'modalites' => $el->getModalites(), 'copieDe' => $el->getCopieDe()?->getId(), 'rang' => $el->getRang()],
+                'parcours' => $el->getParcours(), 'modalites' => $el->getModalites(), 'copieDe' => $el->getCopieDe()?->getId(), 'rang' => $el->getRang(), 'copies' => array_map(static fn (ElementMaquette $c) => $c->getId(), $this->copies($el))],
             'ecarte' => $x->isPartageEcarte(), 'partage' => $x->getPartage() ? $this->etat->partage($x->getPartage()) : null];
     }
 
@@ -800,6 +795,12 @@ class EnregistrementMaquette
                 ->setParcours($d['parcours'])->setModalites($d['modalites'])->setRang($d['rang'])
                 ->setCopieDe($d['copieDe'] ? $this->em->find(ElementMaquette::class, $d['copieDe']) : null);
             $m->ajouterElement($el);
+        }
+        foreach ($d['copies'] ?? [] as $id) { // les maquettes copiées retrouvent leur lien, sauf s'il a changé depuis
+            $copie = $this->em->find(ElementMaquette::class, $id);
+            if ($copie && !$copie->getCopieDe()) {
+                $copie->setCopieDe($el);
+            }
         }
         $x = (new ElementEtape($el, $e, $c['semestre']))->setCodeApogee($c['code'])->setHeures($c['heures'])->setGroupes($c['groupes'])->setSectionCnu($c['cnu'])->setSectionCnu2($c['cnu2'])
             ->setEvaluation($c['evaluation'])->setTypeEnseignement($c['type'])->setCommentaire($c['commentaire'])->setOptionnel($c['opt'])->setRang($c['rang'])->setPartageEcarte($c['ecarte']);
@@ -927,7 +928,7 @@ class EnregistrementMaquette
         if (null !== $code) {
             $ancien = $partage->getCodeCommun();
             $partage->setCodeCommun($code ?: null);
-            $this->suivreCode($el, $ancien, $code ?: null);
+            $this->codes->suivre($el, [[$ancien, $code ?: null, null]]);
         }
         $this->journal->noter($moi, 'elm-' . $el->getId(), $this->nomModule($x), 'partage', $avant, $this->decrirePartages($el));
 

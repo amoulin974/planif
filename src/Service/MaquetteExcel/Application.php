@@ -13,6 +13,7 @@ use App\Entity\Ue;
 use App\Enum\Modalite;
 use App\Enum\ModeSuivi;
 use App\Enum\NatureElement;
+use App\Service\CodesModules;
 use Doctrine\ORM\EntityManagerInterface;
 
 /** Reporte dans la maquette les changements retenus d'un fichier. N'écrit rien en base elle-même : l'appelant valide la transaction. */
@@ -32,7 +33,7 @@ class Application
     /** @var array<int, string> code commun voulu, par ligne */
     private array $codes = [];
 
-    public function __construct(private readonly EntityManagerInterface $em)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly CodesModules $codesModules)
     {
     }
 
@@ -44,6 +45,12 @@ class Application
     {
         $this->maquette = $m;
         $this->etapes = $this->ues = $this->journal = $this->partages = $this->suivis = $this->codes = [];
+        $codes = [];
+        foreach ($m->getElements() as $el) {
+            foreach ($el->getEtapes() as $x) {
+                $codes[] = [$x, $x->getCodeApogee(), $x->getPartage()?->getCodeCommun()];
+            }
+        }
         foreach ($m->getEtapes() as $e) {
             $this->etapes[EtatEtape::cle($e)] = $e;
             foreach ($e->getUes() as $u) {
@@ -85,6 +92,7 @@ class Application
             $this->retirer($this->etapes[$c['etape']], $c);
         }
         $this->finirPartages();
+        $this->suivreCodes($codes);
         $parcours = array_values(array_unique(array_filter([...$m->getParcours(), ...$m->getEtapes()->map(static fn (Etape $e) => $e->getParcours())->getValues()])));
         sort($parcours);
         if ($parcours !== $m->getParcours()) {
@@ -93,6 +101,25 @@ class Application
         $this->em->flush(); // les étapes nouvelles reçoivent leur identifiant, qui sert de clé au journal
         foreach ($this->journal as [$e, $champ, $avant, $apres]) {
             $this->em->persist(new Modification($auteur, 'etp-' . $e->getId(), mb_substr($e->getLibelle(), 0, 150), mb_substr($champ, 0, 60), $avant, $apres));
+        }
+    }
+
+    /** Les modules de l'année gardent un code qui existe, comme à l'écran. @param list<array{0: ElementEtape, 1: ?string, 2: ?string}> $avant */
+    private function suivreCodes(array $avant): void
+    {
+        $changements = $elements = [];
+        foreach ($avant as [$x, $code, $commun]) {
+            $k = spl_object_id($x->getElement());
+            $elements[$k] = $x->getElement();
+            if ($code !== $x->getCodeApogee()) {
+                $changements[$k][] = [$code, $x->getCodeApogee(), $x->getEtape()];
+            }
+            if ($commun !== $x->getPartage()?->getCodeCommun()) {
+                $changements[$k][] = [$commun, $x->getPartage()?->getCodeCommun(), null];
+            }
+        }
+        foreach ($changements as $k => $l) {
+            $this->codesModules->suivre($elements[$k], $l);
         }
     }
 
@@ -225,6 +252,9 @@ class Application
             $el->retirerEtape($x);
             $this->partages[spl_object_id($el)] = $el;
             if ($el->getEtapes()->isEmpty()) {
+                foreach ($this->em->getRepository(ElementMaquette::class)->findBy(['copieDe' => $el]) as $copie) { // la base le ferait aussi
+                    $copie->setCopieDe(null);
+                }
                 $this->maquette->retirerElement($el);
             }
         }

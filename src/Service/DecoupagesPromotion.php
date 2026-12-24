@@ -268,7 +268,7 @@ class DecoupagesPromotion
         return [
             'module' => self::nomModule($m), 'type' => self::libType($t), 'n' => $n, 'groupes' => $g2,
             'avant' => $g ? round($n * $t->getDuree() / $g, 1) : null, 'apres' => $g2 ? round($n * $t->getDuree() / $g2, 1) : null,
-            'maquette' => $lien?->getElement()->getHeuresPour($lien->getCodeApogee())[$t->getNature()->value] ?? null,
+            'maquette' => $lien?->getHeuresMaquette()[$t->getNature()->value] ?? null,
             'inegal' => $g2 && fmod($n, $g2) > 0.001,
         ];
     }

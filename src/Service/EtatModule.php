@@ -384,7 +384,7 @@ class EtatModule
                 'formation' => $el->getFormation()->getNom(),
                 'court' => explode(' ', $el->getMaquette()->getNom())[0],
                 'porteuse' => $el->getFormation() === $m->getFormationPorteuse(),
-                'heures' => (object) $el->getHeuresPour($me->getCodeApogee()),
+                'heures' => (object) $me->getHeuresMaquette(),
                 'autres' => $autres,
             ];
         }

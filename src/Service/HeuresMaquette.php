@@ -57,16 +57,22 @@ class HeuresMaquette
     }
 
     /**
-     * Les autres modules de la même année qui ont le même élément avec le même code Apogée.
+     * Les autres modules de la même année qui ont le même élément avec le même code Apogée ; tant qu'aucun code n'est saisi, ceux d'une même étape.
      *
      * @return list<Module>
      */
     public function autresModules(ModuleElement $me): array
     {
         $r = [];
-        foreach ($this->em->getRepository(ModuleElement::class)->findBy(['element' => $me->getElement(), 'codeApogee' => $me->getCodeApogee()]) as $x) {
+        $code = $me->getCodeEffectif();
+        $etapes = $me->getEtapes();
+        foreach ($this->em->getRepository(ModuleElement::class)->findBy(['element' => $me->getElement()]) as $x) {
             $mod = $x->getModule();
-            if ($mod !== $me->getModule() && $mod->getAnnee() === $me->getModule()->getAnnee()) {
+            if ($mod === $me->getModule() || $mod->getAnnee() !== $me->getModule()->getAnnee() || $x->getCodeEffectif() !== $code) {
+                continue;
+            }
+            $siennes = $x->getEtapes();
+            if ('' !== $code || (!$etapes && !$siennes) || array_filter($etapes, static fn ($e) => \in_array($e, $siennes, true))) {
                 $r[] = $mod;
             }
         }
@@ -91,6 +97,6 @@ class HeuresMaquette
             $planifie += array_sum($this->heuresSurElement($mod, $el));
         }
 
-        return [round($planifie, 1), (float) array_sum($el->getHeuresPour($me->getCodeApogee()))];
+        return [round($planifie, 1), (float) array_sum($me->getHeuresMaquette())];
     }
 }

@@ -304,6 +304,61 @@ class MaquetteExcelTest extends AvecDonneesDeDemo
         self::assertSame([20.0, null, 'sans rapport avec l\'import'], [$ligne('SAÉ3.01')->getHeure('TD'), $ligne('SAÉ3.01')->getCommentaire(), $ligne('R3.01')->getCommentaire()]);
     }
 
+    /** Un code changé par le fichier suit dans les modules de l'année, pas dans une année close ; l'annulation remet tout. */
+    public function testLesCodesDesModulesSuiventLImportEtSonAnnulation(): void
+    {
+        $close = $this->em()->getRepository(Annee::class)->findOneBy(['code' => '2025-2026']);
+        $this->em()->createQuery('UPDATE App\Entity\Module m SET m.annee = :a WHERE m.nomUsuel = :n')->execute(['a' => $close, 'n' => 'Atelier web']);
+        // D garde l'ancien code d'habitude : ici seule l'étape A l'a
+        $em = $this->em();
+        $em->clear();
+        $this->etape('BUT 2 parcours D initial')->getElements()->findFirst(static fn ($i, ElementEtape $x) => 'R3.01' === $x->getElement()->getCode())->setCodeApogee('R301-D');
+        $em->flush();
+        $this->connecter('dleroy');
+        $e = $this->etape('BUT 2 parcours A initial');
+        $code = function (string $module): string {
+            $this->em()->clear();
+
+            return $this->module($module)->getElements()->first()->getCodeApogee();
+        };
+        $avant = $this->photo();
+        $contenu = $this->avec($this->exporter($e), ['Modules|R3.01|code' => 'R301-X']);
+        [, $a] = $this->poster("/etapes/{$e->getId()}/importer/analyser", [], $contenu);
+        [$statut, $r] = $this->poster("/etapes/{$e->getId()}/importer/appliquer", ['empreinte' => $a['empreinte']], $contenu);
+        self::assertSame(200, $statut, json_encode($r));
+        self::assertSame(['R301-X', 'R301-FI'], [$code('Dév web'), $code('Atelier web')]);
+        self::assertSame(200, $this->poster("/maquettes/imports/{$r['import']}/annuler")[0]);
+        self::assertSame(['R301-FI', 'R301-FI'], [$code('Dév web'), $code('Atelier web')]);
+        self::assertEquals($avant, $this->photo());
+    }
+
+    public function testAnnulerUnImportRendLeLienDesMaquettesCopiees(): void
+    {
+        $this->connecter('dleroy');
+        $e = $this->etape('BUT 3 parcours A initial');
+        $em = $this->em();
+        $em->createQuery('DELETE FROM App\Entity\ModuleElement m WHERE m.element IN (SELECT x FROM App\Entity\ElementMaquette x WHERE x.code = :c)')->execute(['c' => 'R5.A.13']);
+        $el = $em->getRepository(ElementMaquette::class)->findOneBy(['code' => 'R5.A.13']);
+        $autre = $this->maquette('BUT Informatique 2026');
+        $autre->ajouterElement($copie = (new ElementMaquette($autre, 'R5.A.13', 'Copie', NatureElement::Ressource))->setCopieDe($el));
+        $em->flush();
+        [$id, $source] = [$copie->getId(), $el->getId()];
+        $contenu = $this->avec($this->exporter($e), ['Modules|R5.A.13' => null]);
+        [, $a] = $this->poster("/etapes/{$e->getId()}/importer/analyser", [], $contenu);
+        [$statut, $r] = $this->poster("/etapes/{$e->getId()}/importer/appliquer", ['empreinte' => $a['empreinte'], 'choix' => [$this->changement($a, 'R5.A.13', 'ligne absente du fichier')['cle'] => 'fichier']], $contenu);
+        self::assertSame(200, $statut, json_encode($r));
+        $this->em()->clear();
+        $copie = $this->em()->find(ElementMaquette::class, $id);
+        self::assertNull($copie->getCopieDe());
+        $copie->setLibelle('Renommé depuis');
+        $this->em()->flush();
+        [$statut, $r] = $this->poster("/maquettes/imports/{$r['import']}/annuler");
+        self::assertSame(200, $statut, json_encode($r));
+        $this->em()->clear();
+        $copie = $this->em()->find(ElementMaquette::class, $id);
+        self::assertSame([$source, 'Renommé depuis'], [$copie->getCopieDe()?->getId(), $copie->getLibelle()]);
+    }
+
     public function testFichiersRefuses(): void
     {
         $this->connecter('dleroy');

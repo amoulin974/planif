@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\Annee;
 use App\Entity\ChoixMaquette;
 use App\Entity\ElementEtape;
 use App\Entity\ElementMaquette;
@@ -11,6 +12,7 @@ use App\Entity\Maquette;
 use App\Entity\Modification;
 use App\Entity\ModuleElement;
 use App\Service\EtatMaquette;
+use App\Service\HeuresMaquette;
 use App\Tests\AvecDonneesDeDemo;
 
 /** Maquettes (UC-33, UC-20) : droits, cases et conflits, numéros, partage entre étapes, retraits, contrôles. */
@@ -443,6 +445,80 @@ class MaquettesTest extends AvecDonneesDeDemo
         $codes = array_map(static fn (ModuleElement $m) => $m->getCodeApogee(), $this->em()->getRepository(ModuleElement::class)->findBy(['element' => $id]));
         self::assertNotContains('R301-FI', $codes);
         self::assertContains('R301-Y', $codes);
+    }
+
+    /** Jumeaux de l'initial et de l'alternance créés avant la saisie des codes : chacun se compare à son étape. */
+    public function testSansCodeChaqueModuleSuitSonEtape(): void
+    {
+        $this->connecter('dleroy');
+        $liens = fn () => $this->em()->getRepository(ModuleElement::class)->findBy(['element' => $this->element('R3.01')]);
+        $lien = function (string $module) use ($liens): ModuleElement {
+            $this->em()->clear();
+
+            return array_values(array_filter($liens(), static fn (ModuleElement $me) => $me->getModule()->getNomUsuel() === $module))[0];
+        };
+        $service = static::getContainer()->get(HeuresMaquette::class);
+        $seul = $service->bilan($lien('Dév web alternants')->getModule())[0]; // sous leur propre code, ils sont déjà à part
+        $initial = $service->bilan($lien('Dév web')->getModule())[0];
+        foreach ($this->element('R3.01')->getEtapes() as $x) {
+            $x->setCodeApogee(null)->setPartage(null)->setHeures(['TD' => self::FA_A === $x->getEtape()->getLibelle() ? 7 : 18]);
+        }
+        foreach ($liens() as $me) {
+            $me->setCodeApogee('');
+        }
+        $this->em()->flush();
+        self::assertSame([$seul, 7.0], $service->bilan($lien('Dév web alternants')->getModule()));
+        self::assertSame([$initial, 18.0], $service->bilan($lien('Dév web')->getModule()), '« Atelier web », de la même étape, compte toujours avec lui');
+        self::assertGreaterThan(0, $seul);
+
+        // le code saisi dans une étape va à ses modules qui n'en ont pas, et à eux seuls
+        self::assertSame(200, $this->champ($this->cle('R3.01', self::FA_A), 'codeApogee', '', 'NEUF-FA')[0]);
+        self::assertSame(['NEUF-FA', '', ''], array_map(static fn (string $n) => $lien($n)->getCodeApogee(), ['Dév web alternants', 'Dév web', 'Atelier web']));
+        self::assertSame(200, $this->champ($this->cle('R3.01', self::FI_A), 'codeApogee', '', 'NEUF-FI')[0]);
+        self::assertSame(['NEUF-FA', 'NEUF-FI', 'NEUF-FI'], array_map(static fn (string $n) => $lien($n)->getCodeApogee(), ['Dév web alternants', 'Dév web', 'Atelier web']));
+        $service = static::getContainer()->get(HeuresMaquette::class); // celui d'après les requêtes
+        self::assertSame([[$seul, 7.0], [$initial, 18.0]], array_map(fn (string $n) => $service->bilan($lien($n)->getModule()), ['Dév web alternants', 'Dév web']));
+    }
+
+    /** Le code des modules d'une année close ne change plus ; leurs heures de maquette se lisent alors dans leur étape. */
+    public function testUneAnneeCloseGardeSesCodes(): void
+    {
+        $close = $this->em()->getRepository(Annee::class)->findOneBy(['code' => '2025-2026']);
+        $m = $this->module('Dév web alternants');
+        $this->em()->createQuery('UPDATE App\Entity\Module m SET m.annee = :a WHERE m.id = :id')->execute(['a' => $close, 'id' => $m->getId()]);
+        $lien = fn () => $this->em()->getRepository(ModuleElement::class)->findOneBy(['module' => $m->getId()]);
+        $this->em()->clear();
+        $this->connecter('dleroy');
+        foreach ([self::FA_A, self::FA_D] as $e) {
+            self::assertSame(200, $this->champ($this->cle('R3.01', $e), 'codeApogee', 'R301-FA', 'R301-Z')[0]);
+        }
+        $this->em()->clear();
+        self::assertSame('R301-FA', $lien()->getCodeApogee());
+        self::assertSame(array_map('floatval', $this->ligne('R3.01', self::FA_A)->getHeures()), array_map('floatval', $lien()->getHeuresMaquette()));
+        self::assertSame(200, $this->champ($this->cle('R3.01', self::FA_A), 'codeApogee', 'R301-Z', '')[0], 'il n\'empêche pas non plus de vider le code');
+        $lien()->setCodeApogee('');
+        $this->em()->flush();
+        self::assertSame(200, $this->champ($this->cle('R3.01', self::FA_A), 'codeApogee', '', 'R301-W')[0]);
+        $this->em()->clear();
+        self::assertSame('', $lien()->getCodeApogee(), 'ni rempli');
+    }
+
+    public function testAnnulerUnRetraitRendLeLienDesMaquettesCopiees(): void
+    {
+        $this->connecter('dleroy');
+        $this->detacher('R5.A.13');
+        $m = $this->maquette();
+        $this->json('/maquettes/creer', ['formation' => (string) $m->getFormation()->getId(), 'nom' => 'Copie', 'version' => '7', 'premiereAnnee' => '2028-2029', 'copie' => (string) $m->getId()]);
+        $copie = function (): ElementMaquette {
+            $this->em()->clear();
+
+            return $this->em()->getRepository(ElementMaquette::class)->findOneBy(['code' => 'R5.A.13', 'maquette' => $this->maquette('Copie')]);
+        };
+        self::assertNotNull($copie()->getCopieDe());
+        self::assertSame(200, $this->agir('retirer', ['cle' => $this->cle('R5.A.13', 'BUT 3 parcours A initial'), 'confirme' => true])[0]);
+        self::assertNull($copie()->getCopieDe());
+        self::assertSame(200, $this->agir('defaire')[0]);
+        self::assertSame($this->ligne('R5.A.13', 'BUT 3 parcours A initial')->getElement()->getId(), $copie()->getCopieDe()?->getId());
     }
 
     // ---------- maquettes ----------
