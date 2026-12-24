@@ -9,6 +9,7 @@ use App\Entity\Etape;
 use App\Entity\Formation;
 use App\Entity\Maquette;
 use App\Entity\Module;
+use App\Entity\Partage;
 use App\Entity\Personne;
 use App\Entity\Promotion;
 use App\Entity\Ue;
@@ -123,11 +124,14 @@ class GestionMaquettes
             $vers->ajouterEtape($n);
         }
         foreach ($de->getElements() as $el) {
-            $n = (new ElementMaquette($vers, $el->getCode(), $el->getLibelle(), $el->getNature()))->setHorsUe($el->isHorsUe())->setModeSuivi($el->getModeSuivi())->setTeds($el->isTeds())->setTypesCommuns($el->getTypesCommuns())
-                ->setEtapePorteuse($el->getEtapePorteuse() ? $etapes[$el->getEtapePorteuse()->getId()] : null)->setCodeCommun($el->getCodeCommun())->setPartageEcarte($el->isPartageEcarte())
+            $n = (new ElementMaquette($vers, $el->getCode(), $el->getLibelle(), $el->getNature()))->setHorsUe($el->isHorsUe())->setModeSuivi($el->getModeSuivi())->setTeds($el->isTeds())
                 ->setParcours($el->getParcours())->setModalites($el->getModalites())->setCopieDe($el)->setRang($el->getRang());
+            $partages = [];
+            foreach ($el->getPartages() as $p) {
+                $n->ajouterPartage($partages[$p->getId()] = (new Partage($n, $etapes[$p->getEtapePorteuse()->getId()]))->setTypesCommuns($p->getTypesCommuns())->setCodeCommun($p->getCodeCommun()));
+            }
             foreach ($el->getEtapes() as $x) {
-                $this->enregistrement->copierLigne($x, $n, $etapes[$x->getEtape()->getId()], $ues, true);
+                $this->enregistrement->copierLigne($x, $n, $etapes[$x->getEtape()->getId()], $ues, $partages);
             }
             $vers->ajouterElement($n);
         }
@@ -286,10 +290,6 @@ class GestionMaquettes
                 throw new Refus("$nom ne peut pas être supprimée : elle sert encore.", 422, ['liste' => $l]);
             }
             $this->journal->noter($moi, 'maq-' . $m->getId(), $nom, 'suppression', $nom, null);
-            foreach ($m->getElements() as $el) {
-                $el->setEtapePorteuse(null);
-            }
-            $this->em->flush();
             $this->em->remove($m);
         });
 

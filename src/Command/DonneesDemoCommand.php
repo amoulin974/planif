@@ -21,6 +21,7 @@ use App\Entity\Maquette;
 use App\Entity\Modification;
 use App\Entity\Module;
 use App\Entity\ModuleElement;
+use App\Entity\Partage;
 use App\Entity\NombreSalles;
 use App\Entity\Personne;
 use App\Entity\PersonneAnnee;
@@ -296,7 +297,7 @@ class DonneesDemoCommand extends Command
             [$mBut, 'R5.A.13', 'Économie durable et numérique', NatureElement::Ressource, ['S5 A FI'], 5, ['CM' => 6, 'TD' => 12], ['R5A13']],
             [$mLp, 'UE2', 'Programmation web', NatureElement::Ressource, ['LP'], 5, ['TD' => 20, 'TP' => 22], ['LPDW-UE2', null, 'LPDW-UE2-ALT']],
         ] as [$maq, $code, $lib, $nat, $dans, $semestre, $h, $codes]) {
-            $el = (new ElementMaquette($maq, $code, $lib, $nat))->setCodeCommun($codes[2] ?? null)->setTeds('R5.A.13' === $code)->setRang(\count($maq->getElements()));
+            $el = (new ElementMaquette($maq, $code, $lib, $nat))->setTeds('R5.A.13' === $code)->setRang(\count($maq->getElements()));
             foreach ($dans as $k) {
                 $e = $etapes[$k];
                 $x = (new ElementEtape($el, $e, $semestre))->setHeures($h)->setSectionCnu('27')->setRang($el->getRang())
@@ -306,10 +307,13 @@ class DonneesDemoCommand extends Command
             }
             // le CM est commun aux deux parcours de l'initial, porté par le parcours A
             if (isset($h['CM']) && \in_array('S3 D FI', $dans, true)) {
-                $el->setTypesCommuns(['CM'])->setEtapePorteuse($etapes['S3 A FI']);
+                $el->ajouterPartage($partage = (new Partage($el, $etapes['S3 A FI']))->setTypesCommuns(['CM'])->setCodeCommun($codes[2] ?? null));
                 foreach (['S3 A FI', 'S3 D FI'] as $k) {
-                    $el->dans($etapes[$k])->setPartage(true);
+                    $el->dans($etapes[$k])->setPartage($partage);
                 }
+            } elseif (isset($codes[2])) { // un code commun seul, sans heures communes
+                $el->ajouterPartage($partage = (new Partage($el, $etapes[$dans[0]]))->setCodeCommun($codes[2]));
+                $el->dans($etapes[$dans[0]])->setPartage($partage);
             }
             $maq->ajouterElement($el);
             $elements[$code] = $el;
