@@ -189,3 +189,26 @@ def test_entete_d_un_module(ouvrir):
     page.wait_for_timeout(500)
     aller(page)
     assert 'Noël Jeanne' in texte(page, '#boite')
+
+
+def test_annee_changee_ailleurs_et_lecture(ouvrir):
+    page = ouvrir('ilambert')
+    but = sqlite3.connect(BASE).execute("SELECT id FROM formation WHERE nom = 'BUT Informatique'").fetchone()[0]
+    aller(page, f'?formation={but}')
+    # l'année de travail change dans un autre onglet de la même session
+    autre = page.context.new_page()
+    autre.goto(page.url.split('/enseignants')[0] + '/annees')
+    autre.erreurs = []
+    autre.click('[data-k="choisir|2027-2028"]')
+    autre.wait_for_selector('.bandeau-annee')
+    hp = case(page, 'Code Hyperplanning, Alexandra Durand')
+    hp.fill('DURAND A')
+    hp.press('Tab')
+    page.wait_for_selector('.en-sous')
+    assert 'Vous travaillez maintenant sur 2027-2028 : rechargez la page' in texte(page, '.en-sous')
+    assert sqlite3.connect(BASE).execute("SELECT COUNT(*) FROM personne WHERE code_hyperplanning IS NOT NULL").fetchone()[0] == 0
+    # en lecture : les heures de décharge, sans le motif
+    lecteur = ouvrir('adurand')
+    aller(lecteur, f'?formation={but}')
+    ligne = texte(lecteur, 'tr:has-text("Leroy")')
+    assert '96 h' in ligne and 'responsabilité' not in ligne and 'motif' not in texte(lecteur, '#note')

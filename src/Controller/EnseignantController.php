@@ -34,7 +34,11 @@ class EnseignantController extends AbstractController
     #[Route('/enseignants/chercher', name: 'enseignants_chercher', methods: ['POST'])]
     public function chercher(Request $request): JsonResponse
     {
-        return $this->enregistrer($request, 'enseignants', fn (array $c) => $this->enseignants->chercher($this->moi(), $this->annees->exiger(), $c['formation'] ?? '', $c['q'] ?? '', '1' === ($c['anciennes'] ?? '')));
+        return $this->enregistrer($request, 'enseignants', function (array $c) {
+            $this->memeAnnee($c, $this->annees->exiger());
+
+            return $this->enseignants->chercher($this->moi(), $this->annees->exiger(), $c['formation'] ?? '', $c['q'] ?? '', '1' === ($c['anciennes'] ?? ''));
+        });
     }
 
     #[Route('/enseignants/champ', name: 'enseignants_champ', methods: ['POST'])]
@@ -98,6 +102,10 @@ class EnseignantController extends AbstractController
     /** @param callable(array<string, string>): array<string, mixed> $action */
     private function avecEtat(Request $request, callable $action): JsonResponse
     {
-        return $this->enregistrer($request, 'enseignants', fn (array $c) => $action($c) + ['etat' => $this->enseignants->etat($this->moi(), $this->annees->exiger())]);
+        return $this->enregistrer($request, 'enseignants', function (array $c) use ($action) {
+            $this->memeAnnee($c, $this->annees->exiger());
+
+            return $action($c) + ['etat' => $this->enseignants->etat($this->moi(), $this->annees->exiger())];
+        });
     }
 }

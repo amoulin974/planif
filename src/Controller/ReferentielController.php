@@ -69,6 +69,10 @@ class ReferentielController extends AbstractController
     /** @param callable(array<string, string>): array<string, mixed> $action */
     private function avecEtat(Request $request, callable $action): JsonResponse
     {
-        return $this->enregistrer($request, 'referentiels', fn (array $c) => $action($c) + ['etat' => $this->referentiels->etat($this->moi(), $this->annees->exiger())]);
+        return $this->enregistrer($request, 'referentiels', function (array $c) use ($action) {
+            $this->memeAnnee($c, $this->annees->exiger());
+
+            return $action($c) + ['etat' => $this->referentiels->etat($this->moi(), $this->annees->exiger())];
+        });
     }
 }

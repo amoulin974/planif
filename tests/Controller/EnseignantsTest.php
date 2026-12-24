@@ -22,6 +22,12 @@ use App\Tests\AvecDonneesDeDemo;
 /** Services › Enseignants (UC-17) : droits, refus, conflits, reprise, création contrôlée, avis au département, entête d'un module. */
 class EnseignantsTest extends AvecDonneesDeDemo
 {
+    /** Comme le navigateur : l'année affichée part avec chaque demande */
+    protected function json(string $url, array $corps, string $jeton = 'csrf-token'): array
+    {
+        return parent::json($url, preg_match('~^/(enseignants|referentiels)/~', $url) ? $corps + ['annee' => $this->em()->getRepository(Annee::class)->findOneBy(['parDefaut' => true])->getCode()] : $corps, $jeton);
+    }
+
     private function annee(string $code = '2026-2027'): Annee
     {
         return $this->em()->getRepository(Annee::class)->findOneBy(['code' => $code]);
@@ -276,5 +282,80 @@ class EnseignantsTest extends AvecDonneesDeDemo
             'enseignants' => [...$e['enseignants'], ['id' => 2000000001, 'personne' => $noel, 't' => []]]]);
         self::assertSame(200, $statut);
         self::assertSame(1, $this->em()->getRepository(Intervention::class)->count(['personne' => $noel, 'annee' => $this->annee(), 'formation' => $m->getFormationPorteuse()]));
+    }
+
+    public function testAnneeChangeeDansUnAutreOnglet(): void
+    {
+        $this->connecter('ilambert');
+        $noel = (string) $this->personne('jnoel')->getId();
+        $avis = ['avis' => '1'];
+        $this->anneeParDefaut('2027-2028'); // la page montre encore 2026-2027
+        foreach (['ajouter' => ['personne' => $noel], 'champ' => ['personne' => $noel, 'champ' => 'hp', 'valeur' => 'X'], 'fiche' => ['personne' => $noel], 'retirer' => ['personne' => $noel], 'reprendre' => ['personnes' => $noel], 'creer' => ['nom' => 'X'], 'chercher' => ['q' => 'noel'], 'avis' => $avis] as $quoi => $corps) {
+            [$statut, $r] = $this->appel($quoi, $corps + ['annee' => '2026-2027']);
+            self::assertSame(409, $statut, $quoi);
+            self::assertStringContainsString('2027-2028', $r['erreur']);
+        }
+        self::assertSame(0, $this->em()->getRepository(Intervention::class)->count(['personne' => $noel]));
+        self::assertSame(200, $this->appel('ajouter', ['personne' => $noel, 'annee' => '2027-2028'])[0]);
+    }
+
+    public function testLIdentifiantRhResteAQuiOuvreLaFiche(): void
+    {
+        $but = $this->em()->getRepository(Formation::class)->findOneBy(['nom' => 'BUT Informatique']);
+        $this->em()->persist($p = (new Personne(null, 'Pierre', 'Sallaberry'))->setIdentifiantRh('RH-20417'));
+        $this->em()->persist(new Intervention($p, $but, $this->annee()));
+        $this->em()->flush();
+        $s = static::getContainer()->get(Enseignants::class);
+        self::assertStringContainsString('RH-20417', json_encode($s->etat($this->personne('dleroy'), $this->annee())));
+        self::assertStringNotContainsString('RH-20417', json_encode($s->etat($this->personne('adurand'), $this->annee())));
+        $this->connecter('dleroy');
+        foreach (['sallab' => 1, 'RH-204' => 0, 'rh-20417' => 1] as $q => $n) {
+            $r = $this->appel('chercher', ['q' => $q, 'anciennes' => '1'], 'LP Développement web')[1]['personnes'];
+            self::assertCount($n, $r, $q);
+            self::assertStringNotContainsString('RH-20417', json_encode($r));
+        }
+    }
+
+    public function testLeMotifDeDechargeNePartPasAuxLecteurs(): void
+    {
+        $s = static::getContainer()->get(Enseignants::class);
+        $leroy = fn (string $login) => array_column($s->etat($this->personne($login), $this->annee())['personnes'], null, 'ident')['dleroy'];
+        self::assertSame('responsabilité du département', $leroy('dleroy')['motif']);
+        self::assertArrayNotHasKey('motif', $leroy('adurand'));
+        self::assertSame('96', $leroy('adurand')['dech'], 'les heures restent');
+        self::assertStringNotContainsString('responsabilité', json_encode($s->etat($this->personne('adurand'), $this->annee()), \JSON_UNESCAPED_UNICODE));
+        // modification sur le département de rattachement seulement, la formation étant en lecture
+        $gim = $this->em()->getRepository(Departement::class)->findOneBy(['nom' => 'Département GIM']);
+        $this->fiche('dleroy')->setDepartement($gim);
+        $this->donnerDroit('adurand', $gim);
+        static::getContainer()->get(Droits::class)->oublier();
+        self::assertSame('responsabilité du département', $leroy('adurand')['motif']);
+        // responsable désigné, sans la modification : l'avis ne donne pas le motif
+        $gim->setResponsable($this->personne('emoreau'));
+        $this->em()->flush();
+        $this->connecter('dleroy');
+        self::assertSame(200, $this->champ('dleroy', 'motif', 'responsabilité du département', 'raison privée')[0]);
+        self::assertSame(200, $this->champ('dleroy', 'dech', '96', '0')[0]);
+        $s = static::getContainer()->get(Enseignants::class);
+        $avis = fn (string $login) => array_map(static fn ($x) => [$x['avant'], $x['apres']], $s->etat($this->personne($login), $this->annee())['avis']);
+        self::assertSame([['96 h', '0 h'], ['non affiché', 'non affiché']], $avis('emoreau'));
+        self::assertSame([['96 h, raison privée', '0 h'], ['responsabilité du département', 'raison privée']], $avis('adurand'));
+    }
+
+    public function testLesEcransDesDroitsNEnvoientAucuneCoordonnee(): void
+    {
+        $p = $this->personne('cpetit')->setTelephone('05 11 22 33 44')->setIdentifiantRh('RH-777')->setCodeHyperplanning('HP-PETIT');
+        $this->em()->flush();
+        $id = $p->getId();
+        $this->connecter('dleroy');
+        foreach (['/personnes', "/personnes/$id/droits"] as $url) {
+            $this->client->request('GET', $url);
+            self::assertResponseIsSuccessful();
+            $html = (string) $this->client->getResponse()->getContent();
+            self::assertStringContainsString('Petit', $html);
+            foreach (['05 11 22 33 44', 'RH-777', 'HP-PETIT', '@exemple.fr', 'responsabilité du département'] as $x) {
+                self::assertStringNotContainsString($x, $html, $url);
+            }
+        }
     }
 }
