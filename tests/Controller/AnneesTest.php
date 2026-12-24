@@ -79,6 +79,69 @@ class AnneesTest extends AvecDonneesDeDemo
         self::assertNotNull($this->annee('2027-2028'));
     }
 
+    /** Tout ce qui est annuel compte : la suppression de l'année l'emporterait. */
+    public function testToutCeQuiEstAnnuelEmpecheDAnnulerLOuverture(): void
+    {
+        $this->connecter('ilambert');
+        $cas = [
+            'personne' => fn ($a) => new \App\Entity\PersonneAnnee($this->personne('bmartin'), $a),
+            'maquette' => fn ($a) => new \App\Entity\ChoixMaquette($this->em()->getRepository(\App\Entity\Formation::class)->findOneBy(['nom' => 'BUT Informatique']), $a, 1, $this->em()->getRepository(\App\Entity\Maquette::class)->findOneBy([])),
+            'commentaire' => fn ($a) => new \App\Entity\CommentaireSemaine($a, $this->iut(), $a->getPremierLundi(), 'Rentrée'),
+            'intervention' => fn ($a) => new \App\Entity\Intervention($this->personne('bmartin'), $this->em()->getRepository(\App\Entity\Formation::class)->findOneBy([]), $a),
+            'férié' => fn ($a) => new \App\Entity\JourFerie($a, new \DateTimeImmutable('2028-11-11'), 'x', \App\Enum\CorrectionFerie::Retire),
+            'paramètre modifié' => fn ($a) => new Modification(null, 'cmp-1', 'IUT', 'volumeMaximal', '33', '30', $a),
+        ];
+        foreach ($cas as $quoi => $faire) {
+            self::assertSame(200, $this->appel('ouvrir', ['annee' => '2028-2029', 'lundi' => '2028-08-28', 'trou' => ''])[0], $quoi);
+            $x = $faire($this->annee('2028-2029'));
+            $this->em()->persist($x);
+            $this->em()->flush();
+            $id = $x->getId();
+            [$statut, $r] = $this->appel('annuler', ['annee' => '2028-2029', 'rendre' => '0']);
+            self::assertSame(422, $statut, $quoi);
+            self::assertStringContainsString('déjà utilisée', $r['erreur']);
+            $this->em()->clear();
+            $this->em()->remove($this->em()->find($x::class, $id));
+            $this->em()->flush();
+            self::assertSame(200, $this->appel('annuler', ['annee' => '2028-2029', 'rendre' => '0'])[0], $quoi);
+        }
+    }
+
+    public function testDeplacerLePremierLundiNeffaceRienEnSilence(): void
+    {
+        $this->connecter('ilambert');
+        $a = $this->annee('2027-2028');
+        $p = new Promotion($a, $this->em()->getRepository(\App\Entity\Formation::class)->findOneBy(['nom' => 'BUT Informatique']), 'S1 T', 'Essai');
+        foreach ($a->getLundis() as $l) {
+            $p->ajouterSemaine(new \App\Entity\SemainePromotion($p, $l));
+        }
+        $this->em()->persist($p);
+        $this->em()->flush();
+        $id = $p->getId();
+        // avancer d'une semaine fait sortir la dernière, celle du 21/08/2028
+        $regler = function (callable $f) use ($id) {
+            $this->em()->clear();
+            $s = $this->em()->find(Promotion::class, $id)->getSemaines()->findFirst(static fn ($i, $s) => '2028-08-21' === $s->getCle());
+            $f($s);
+            $this->em()->flush();
+        };
+        $lundi = fn () => $this->appel('lundi', ['annee' => '2027-2028', 'avant' => '2027-08-30', 'valeur' => '2027-08-23']);
+        foreach ([
+            'note' => [static fn ($s) => $s->setNote('Jurys'), static fn ($s) => $s->setNote(null)],
+            'plafond' => [static fn ($s) => $s->setPlafond(20.0), static fn ($s) => $s->setPlafond(null)],
+            'pas de cours' => [static fn ($s) => $s->setCours(false), static fn ($s) => $s->setCours(true)],
+        ] as $quoi => [$mettre, $defaire]) {
+            $regler($mettre);
+            [$statut, $r] = $lundi();
+            self::assertSame(422, $statut, $quoi);
+            self::assertStringContainsString('S1 T', $r['erreur']);
+            self::assertSame('2027-08-30', $this->annee('2027-2028')->getPremierLundi()->format('Y-m-d'));
+            self::assertCount(52, $this->em()->find(Promotion::class, $id)->getSemaines());
+            $regler($defaire);
+        }
+        self::assertSame(200, $lundi()[0]);
+    }
+
     public function testAucuneSemaineHorsDeTouteAnnee(): void
     {
         $this->connecter('ilambert');
