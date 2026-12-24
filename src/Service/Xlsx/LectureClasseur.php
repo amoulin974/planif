@@ -17,6 +17,8 @@ final class LectureClasseur
     private const MAX_TOTAL = 80_000_000;
     private const MAX_CASES = 400_000;
     private const MAX_LIGNE = 20_000;
+    /** textes différents d'un classeur ; ceux de l'université en ont quelques milliers */
+    private const MAX_CHAINES = 50_000;
 
     private \ZipArchive $zip;
     private int $lu = 0;
@@ -189,6 +191,9 @@ final class LectureClasseur
         $x = $this->xml($this->cheminChaines);
         while ($this->avancer($x)) {
             if (\XMLReader::ELEMENT === $x->nodeType && 'si' === $x->localName) {
+                if (\count($r) >= self::MAX_CHAINES) {
+                    throw new ClasseurIllisible('Ce classeur contient trop de textes pour être lu.');
+                }
                 $r[] = $this->texteRiche($x);
             }
         }

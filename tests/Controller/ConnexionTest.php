@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\JournalConnexion;
 use App\Tests\AvecDonneesDeDemo;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -11,6 +12,12 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class ConnexionTest extends AvecDonneesDeDemo
 {
     private const MDP = 'un mot de passe assez long';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        static::getContainer()->get('cache.connexion')->clear(); // les essais comptés par un autre test
+    }
 
     private function poster(array $champs): void
     {
@@ -86,5 +93,30 @@ final class ConnexionTest extends AvecDonneesDeDemo
         $this->poster(['identifiant' => 'kdubois', 'mot_de_passe' => self::MDP]);
         self::assertResponseRedirects('/');
 
+    }
+
+    /** Une variante de l'identifiant ne contourne pas le blocage, et chaque essai compté laisse une trace. */
+    public function testUneVarianteNeContournePasLeBlocage(): void
+    {
+        $this->donnerMotDePasse('bmartin');
+        for ($i = 0; $i < 5; ++$i) {
+            $this->poster(['identifiant' => ['bmartin', ' bmartin', "bmartin\t", 'BMartin', 'BMARTIN '][$i], 'mot_de_passe' => 'faux']);
+        }
+        foreach (['bmartin', ' bmartin ', "bmartin\t", 'BMARTIN', 'bmärtin', 'bmartin ', "bmartin\0"] as $x) {
+            $this->poster(['identifiant' => $x, 'mot_de_passe' => self::MDP]);
+            $this->client->request('GET', '/modules');
+            self::assertResponseRedirects('/connexion', null, json_encode($x));
+        }
+        $journal = $this->em()->getRepository(JournalConnexion::class);
+        self::assertGreaterThanOrEqual(5, $journal->count(['identifiant' => 'bmartin', 'reussie' => false]));
+    }
+
+    public function testChaqueConnexionLaisseUneTrace(): void
+    {
+        $this->donnerMotDePasse('cpetit');
+        $this->poster(['identifiant' => 'cpetit', 'mot_de_passe' => self::MDP]);
+        self::assertResponseRedirects('/');
+        $x = $this->em()->getRepository(JournalConnexion::class)->findOneBy(['identifiant' => 'cpetit']);
+        self::assertSame(['compte local', true, 'Camille Petit'], [$x->getMoyen(), $x->isReussie(), $x->getPersonne()->getNomComplet()]);
     }
 }

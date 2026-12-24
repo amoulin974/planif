@@ -112,7 +112,8 @@ class DonneesDemoCommand extends Command
     private function vraiesDonnees(): string
     {
         $autres = array_filter($this->em->getRepository(Personne::class)->findAll(), static fn (Personne $p) => !\in_array($p->getLoginCas(), array_column(self::PERSONNES, 0), true));
-        $modifs = $this->em->getRepository(Modification::class)->count([]);
+        // essayer l'écran d'un module (séances, entête) ne compte pas : c'est à cela que sert la démonstration
+        $modifs = (int) $this->em->createQuery('SELECT COUNT(m.id) FROM ' . Modification::class . " m WHERE m.champ NOT LIKE 'séances%' AND m.champ NOT LIKE 'entête%'")->getSingleScalarResult();
 
         return implode(', ', array_filter([
             $autres ? \count($autres) . ' personne(s) ajoutée(s)' : '',

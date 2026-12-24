@@ -89,7 +89,7 @@
     const base = {cases: {}, remarques: {}, ordre: {}, entete: ''};
 
     // ---------- état de l'écran ----------
-    let lecture = '', lectureAide = '', coupe = false, autreAnnee = null;
+    let lecture = '', lectureAide = '', lectureEntete = '', coupe = false, autreAnnee = null;
     let actif = null;                 // 'c:2026-09-21|2|3' (case) ou 'r:2026-09-21' (remarques)
     let conflit = null;               // {cle, sienne}
     let aVider = new Set();
@@ -108,6 +108,7 @@
     const typeDe = (id) => types.find((t) => t.id === id);
     const ensDe = (id) => enseignants.find((e) => e.id === id);
     const ro = () => lecture !== '' || coupe;
+    const roEntete = () => ro() || lectureEntete !== ''; // l'enseignant choisi dans le module n'en modifie que la grille (1.2.8)
     const hors = () => new Set(promotions.flatMap((p) => p.hors));
     // toutes les semaines restent affichées ; celles où une promotion n'a pas cours sont grisées, en lecture seule (18/12/2026)
     const semaines = () => calendrier;
@@ -143,6 +144,7 @@
     // l'entête d'abord (types et enseignants créés reçoivent leur identifiant), puis les cases, puis les semaines.
     const RAFRAICHIR_MS = 5000, PLAFOND_DEFAUT = 35;
     const VIDE = {n: 0, salle: null, eval: false, grp: null, v: 0};
+    const conflitsSem = new Map();    // semaine -> remarques et ordre enregistrés par quelqu'un d'autre, à départager
     const conflits = new Map();       // cle -> case enregistrée par quelqu'un d'autre, refusée pour la mienne
     let synchro = null, encore = false, minuterie = null;
     const plafondCommun = () => { const l = [...new Set(Object.values(plafonds))]; return l.length === 1 ? l[0] : null; };
@@ -180,7 +182,7 @@
     const semaineBase = (s) => ({plan: base.remarques[s]?.plan || '', peda: base.remarques[s]?.peda || '', cmtd: !!base.ordre[s]?.cmtd, tdtp: !!base.ordre[s]?.tdtp});
     function semainesAEnvoyer() {
         return [...new Set([...Object.keys(remarques), ...Object.keys(ordre), ...Object.keys(base.remarques), ...Object.keys(base.ordre)])]
-            .filter((s) => JSON.stringify(semaineLocale(s)) !== JSON.stringify(semaineBase(s))).map((s) => ({s, ...semaineLocale(s)}));
+            .filter((s) => !conflitsSem.has(s) && JSON.stringify(semaineLocale(s)) !== JSON.stringify(semaineBase(s))).map((s) => ({s, ...semaineLocale(s)}));
     }
     function payloadEntete() {
         return {
@@ -193,7 +195,7 @@
     }
     // état du serveur -> écran ; base = ce que le serveur a confirmé
     function charger(E) {
-        versionEntete = E.versionEntete; lecture = E.lecture || ''; lectureAide = (E.lectureAide || '').replace(' : ', N + ': '); autreAnnee = E.autreAnnee;
+        versionEntete = E.versionEntete; lecture = E.lecture || ''; lectureEntete = E.lectureEntete || ''; lectureAide = (E.lectureAide || '').replace(' : ', N + ': '); autreAnnee = E.autreAnnee;
         identite = structuredClone(E.identite); POLES = E.poles; SALLES = E.salles; TYPES_ENS = E.typesEnseignement;
         ELEMENTS = E.elements; maquette = ELEMENTS[0]?.heures || {};
         const parFormation = {}; ELEMENTS.forEach((el) => { if (el.formation) parFormation[el.formation] = el.code; });
@@ -236,14 +238,14 @@
         if (synchro || coupe) { encore = true; return; }
         synchro = (async () => {
             try {
-                if (!ro() && JSON.stringify(payloadEntete()) !== base.entete) {
+                if (!roEntete() && JSON.stringify(payloadEntete()) !== base.entete) {
                     try {
                         const r = await appel('entete', {version: versionEntete, ...payloadEntete()});
                         rechargerGardantLocal(r.etat, r.correspondances); tout();
                     } catch (e) {
                         if (e.statut !== 409 && e.statut !== 422) throw e;
                         // entête modifiée entre-temps par quelqu'un d'autre, ou refusée : on repart de l'état du serveur
-                        if (e.donnees?.etat) { rechargerGardantLocal(e.donnees.etat); } else { base.entete = JSON.stringify(payloadEntete()); encore = true; }
+                        rechargerGardantLocal(e.donnees?.etat || await appel('etat', {actif}));
                         tout(); toast(`⚠ ${e.message}`);
                     }
                 }
@@ -260,8 +262,9 @@
                 }
                 const sems = semainesAEnvoyer();
                 if (sems.length && !ro()) {
-                    await appel('semaines', {semaines: sems});
-                    sems.forEach((x) => { base.remarques[x.s] = {plan: x.plan, peda: x.peda}; base.ordre[x.s] = {cmtd: x.cmtd, tdtp: x.tdtp}; });
+                    const r = await appel('semaines', {semaines: sems.map((x) => ({...x, avant: semaineBase(x.s)}))});
+                    Object.entries(r.conflits).forEach(([s, c]) => conflitSemaine(s, c));
+                    sems.filter((x) => !(x.s in r.conflits)).forEach((x) => { base.remarques[x.s] = {plan: x.plan, peda: x.peda}; base.ordre[x.s] = {cmtd: x.cmtd, tdtp: x.tdtp}; });
                 }
                 [...attente].forEach((c) => { if (c === '*' || !casesAEnvoyer().some((x) => x.cle === c)) { attente.delete(c); if (c !== '*') decorer(c); } });
             } catch (e) {
@@ -287,6 +290,22 @@
         annoncer(`${c.par || 'Quelqu\'un'} a enregistré ${affiche(c.n) || 'vide'} dans ${position(cle)} avant vous : votre valeur n'est pas enregistrée.`, true);
         if (actif === 'c:' + cle) proposerConflit();
         else toast(`⚠ ${position(cle)}${N}: ${c.par || "quelqu'un"} a enregistré ${affiche(c.n) || 'vide'} avant vous. Choisissez la valeur à garder dans les alertes.`);
+    }
+    // même principe pour les remarques et l'ordre d'une semaine : les deux textes sont montrés, je choisis
+    function conflitSemaine(s, c) {
+        conflitsSem.set(s, c);
+        const dit = (x) => [x.plan, x.peda].filter(Boolean).map((t) => `« ${t} »`).join(' ; ') || 'aucune remarque', b = $('b-remarque');
+        b.innerHTML = `⚠ ${libS(s)}${N}: ${esc(c.par || "quelqu'un")} a modifié la semaine avant vous, votre version n'est pas enregistrée.<br>La sienne${N}: ${esc(dit(c))}<br>La vôtre${N}: ${esc(dit(semaineLocale(s)))}<br>
+            <button type="button" class="pm-btn pm-petit" data-garder="mienne">Garder la mienne</button> <button type="button" class="pm-btn pm-petit" data-garder="sienne">Prendre la sienne</button>`;
+        b.hidden = false; annoncer(b.textContent, true); mesurer();
+        b.querySelectorAll('[data-garder]').forEach((x) => x.addEventListener('click', () => {
+            conflitsSem.delete(s); b.hidden = true; mesurer();
+            const srv = {plan: c.plan, peda: c.peda}, ord = {cmtd: c.cmtd, tdtp: c.tdtp};
+            base.remarques[s] = {...srv}; base.ordre[s] = {...ord};
+            if (x.dataset.garder === 'sienne') { remarques[s] = srv; ordre[s] = ord; dessinerRem(s); calculer(); }
+            enregistrerSimple(); majCellule();
+            const [suivante] = conflitsSem; if (suivante) conflitSemaine(...suivante);
+        }));
     }
     function proposerConflit() {
         const cle = actif?.startsWith('c:') ? actif.slice(2) : null, c = cle && conflits.get(cle); if (!c) return;
@@ -339,7 +358,7 @@
     function fusionner(E, toutRecharger) {
         presents = E.presence; dessinerAvatars();
         const enteteLocale = JSON.stringify(payloadEntete()) !== base.entete;
-        if (toutRecharger || ((E.versionEntete !== versionEntete || (E.lecture || '') !== lecture) && !enteteLocale && !synchro)) {
+        if (toutRecharger || ((E.versionEntete !== versionEntete || (E.lecture || '') !== lecture || (E.lectureEntete || '') !== lectureEntete) && !enteteLocale && !synchro)) {
             const avant = versionEntete; rechargerGardantLocal(E); tout();
             if (E.versionEntete !== avant) toast(`ⓘ L'entête du module vient d'être modifiée par une autre personne${N}: l'écran est à jour.`);
             return;
@@ -742,7 +761,7 @@
     if (location.hash === '#entete-types') setTimeout(() => ouvrirOnglet('types', true));
 
     function libelleEntete() {
-        $('lien-entete').textContent = $('entete').open ? "Réduire l'entête" : ro() ? "Voir l'entête" : "Modifier l'entête";
+        $('lien-entete').textContent = $('entete').open ? "Réduire l'entête" : roEntete() ? "Voir l'entête" : "Modifier l'entête";
     }
     $('entete').addEventListener('toggle', libelleEntete);
     // promotions, puis chaque découpage utilisé et son nombre de groupes : « S3 A FI, S3 D FI · CM 1 · TD 3 · TP dangereux 6 »
@@ -1824,6 +1843,9 @@
     function tout() {
         const focusDansGrille = grille.contains(document.activeElement);
         pm.classList.toggle('pm-ro', ro());
+        $('entete').classList.toggle('pm-ro', roEntete());
+        $('b-entete').hidden = !lectureEntete || ro();
+        $('b-entete').textContent = lectureEntete ? `ⓘ Entête en lecture seule${N}: ${lectureEntete.replace(' ;', `${N};`)}.` : '';
         pm.classList.toggle('pm-coupe', coupe);
         $('b-annee').hidden = !autreAnnee;
         $('b-annee').innerHTML = autreAnnee ? `Ce module est de <strong>${esc(autreAnnee)}</strong>, pas de votre année de travail.` : '';
@@ -1832,8 +1854,8 @@
         $('b-lecture').textContent = lecture ? `ⓘ Lecture seule${N}: ${lecture}. ${lectureAide}` : '';
         dessinerIdentite(); dessinerAvatars();
         majGroupes(); dessinerPromos(); dessinerTypes(); dessinerEnseignants(); resume();
-        ['id-pole', 'id-usuel', 'id-edt', 'id-couleur', 'id-hors', 'promo-choix', 'type-choix', 'duree-choix', 'type-ajout', 'ens-choix', 'ens-tous'].forEach((id) => { $(id).disabled = ro(); });
-        if (ro()) $('entete-corps').querySelectorAll('.pm-ctrl').forEach((x) => { x.disabled = true; });
+        ['id-pole', 'id-usuel', 'id-edt', 'id-couleur', 'id-hors', 'promo-choix', 'type-choix', 'duree-choix', 'type-ajout', 'ens-choix', 'ens-tous'].forEach((id) => { $(id).disabled = roEntete(); });
+        if (roEntete()) $('entete-corps').querySelectorAll('.pm-ctrl').forEach((x) => { x.disabled = true; });
         dessinerGrille(); calculer(); etat(); majCellule();
         // une modification de structure garde la case active et le focus
         if (focusDansGrille) elementActif()?.focus({preventScroll: true});

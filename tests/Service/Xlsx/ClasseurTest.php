@@ -125,4 +125,22 @@ class ClasseurTest extends TestCase
         $this->expectExceptionMessage('abîmé');
         (new LectureClasseur($this->main('', ['xl/worksheets/a.xml' => '<worksheet><sheetData><row'])))->feuille('Un');
     }
+
+    public function testTropDeTextesRefuses(): void
+    {
+        $f = tempnam(sys_get_temp_dir(), 'planif');
+        $z = new \ZipArchive();
+        $z->open($f, \ZipArchive::OVERWRITE);
+        $z->addFromString('xl/workbook.xml', '<workbook xmlns:r="r"><sheets><sheet name="A" r:id="a"/></sheets></workbook>');
+        $z->addFromString('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="a" Type="x/worksheet" Target="a.xml"/><Relationship Id="s" Type="x/sharedStrings" Target="s.xml"/></Relationships>');
+        $z->addFromString('xl/a.xml', '<worksheet><sheetData/></worksheet>');
+        $z->addFromString('xl/s.xml', '<sst>' . str_repeat('<si><t/></si>', 60_000) . '</sst>');
+        $z->close();
+        $this->expectExceptionMessage('trop de textes');
+        try {
+            (new LectureClasseur($f))->feuille('A');
+        } finally {
+            unlink($f);
+        }
+    }
 }

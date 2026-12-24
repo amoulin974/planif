@@ -35,11 +35,7 @@ class SuppressionModule
         if ($a->isClose()) {
             return 'L\'année ' . $a->getCode() . ' est close : rien ne s\'y modifie.';
         }
-        $permis = $this->droits->surNoeud($moi, $a, $m->getFormationPorteuse(), true);
-        foreach ($permis ? [] : $this->droits->affectations($moi, $a) as $x) {
-            $permis = $permis || ($x->isModification() && $x->getNoeud() instanceof Pole && $x->getNoeud() === $m->getPole());
-        }
-        if (!$permis) {
+        if (!$this->droits->surPole($moi, $a, $m->getFormationPorteuse(), $m->getPole())) {
             return 'Pour supprimer un module, il faut la modification en planification sur son pôle ou au-dessus.';
         }
         foreach ($m->getPromotions() as $p) {

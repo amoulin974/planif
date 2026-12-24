@@ -79,7 +79,7 @@ def test_departement_prevenu(ouvrir):
     cx.execute("UPDATE departement SET responsable_id = (SELECT id FROM personne WHERE login_cas = 'emoreau') WHERE nom = 'Département GEA'")
     cx.commit()
     cx.close()
-    b = a.context.browser.new_context(viewport={'width': 1366, 'height': 860}).new_page()
+    b = a.context.browser.new_context(bypass_csp=True, viewport={'width': 1366, 'height': 860}).new_page()
     b.goto(a.url.split('/enseignants')[0] + '/connexion')
     b.select_option('#login', 'emoreau')
     b.click('.connexion-demo button[type=submit]')

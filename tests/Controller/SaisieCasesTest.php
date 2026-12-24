@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\Modification;
 use App\Tests\AvecDonneesDeDemo;
 
 /** Saisie de la grille : chaque case s'enregistre seule, avec son numéro de version (T1), et le serveur vérifie tout (NF1). */
@@ -118,6 +119,15 @@ class SaisieCasesTest extends AvecDonneesDeDemo
         [$statut] = $this->json("/modules/{$m->getId()}/semaines", ['semaines' => [['s' => '2026-12-07', 'plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => false]]]);
         self::assertSame(200, $statut);
         self::assertSame(['plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => false], $this->etat($m)['remarques']['2026-12-07']);
+
+        // partie de la semaine vide, une autre personne ne l'écrase pas ; ce qu'elle n'a pas touché ne compte pas
+        $this->connecter('bmartin');
+        $vide = ['plan' => '', 'peda' => '', 'cmtd' => false, 'tdtp' => false];
+        [$statut, $r] = $this->json("/modules/{$m->getId()}/semaines", ['semaines' => [['s' => '2026-12-07', 'plan' => 'Salle 12', 'avant' => $vide] + $vide]]);
+        self::assertSame([200, 'Salle 120', 'Alexandra Durand'], [$statut, $r['conflits']['2026-12-07']['plan'], $r['conflits']['2026-12-07']['par']]);
+        [, $r] = $this->json("/modules/{$m->getId()}/semaines", ['semaines' => [['s' => '2026-12-07', 'tdtp' => true, 'avant' => $vide] + $vide]]);
+        self::assertSame([], $r['conflits']);
+        self::assertSame(['plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => true], $this->etat($m)['remarques']['2026-12-07']);
     }
 
     /** Un identifiant Hyperplanning peut contenir une barre ou un accent : le choix du groupe est gardé tel quel, ou refusé, jamais écarté en silence. */
@@ -135,5 +145,16 @@ class SaisieCasesTest extends AvecDonneesDeDemo
         self::assertSame(['1:S3A/TD1 é'], $this->etat($m)['cases'][$cle]['grp']);
         [, $r] = $this->json("/modules/{$m->getId()}/cases", ['cases' => [['cle' => $cle, 'n' => 1, 'v' => $r['ok'][$cle], 'grp' => ["1:a\nb"]]]]);
         self::assertArrayHasKey($cle, $r['refus']);
+    }
+
+    public function testUneSeanceVaAuJournal(): void
+    {
+        $this->connecter('adurand');
+        $e = $this->etat($m = $this->module('Dév web'));
+        $cle = '2026-12-07|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'TD', 1.5);
+        $avant = (string) ($e['cases'][$cle]['n'] ?? 0);
+        $this->cases('Dév web', [['cle' => $cle, 'n' => 7, 'v' => $e['cases'][$cle]['v'] ?? 0]]);
+        $x = $this->em()->getRepository(Modification::class)->findOneBy(['objet' => 'mod-' . $m->getId()]);
+        self::assertSame(['séances 2026-12-07 A. Durand TD 1,5 h', $avant, '7', 'Alexandra Durand'], [$x->getChamp(), explode(' · ', $x->getAvant())[0], explode(' · ', $x->getApres())[0], $x->getAuteur()->getNomComplet()]);
     }
 }

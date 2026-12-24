@@ -39,7 +39,7 @@ class CompteLocalCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-        $id = trim((string) $input->getArgument('identifiant'));
+        $id = strtolower(trim((string) $input->getArgument('identifiant')));
         if (!preg_match('/^[a-z0-9._-]{2,50}$/i', $id)) {
             $io->error('Identifiant : de 2 à 50 lettres sans accent, chiffres, points, tirets ou soulignés.');
 

@@ -334,12 +334,17 @@ class EnseignantsTest extends AvecDonneesDeDemo
         $gim->setResponsable($this->personne('emoreau'));
         $this->em()->flush();
         $this->connecter('dleroy');
-        self::assertSame(200, $this->champ('dleroy', 'motif', 'responsabilité du département', 'raison privée')[0]);
+        // rattaché à GIM : qui n'a que la formation ne lit, ne change ni n'obtient le motif en prenant la personne dans son département
+        [$statut, $r] = $this->champ('dleroy', 'motif', '', 'raison privée');
+        self::assertSame(403, $statut);
+        self::assertStringNotContainsString('responsabilité du département', json_encode($r, \JSON_UNESCAPED_UNICODE));
+        $info = $this->em()->getRepository(Departement::class)->findOneBy(['nom' => 'Département Informatique']);
+        self::assertSame(422, $this->champ('dleroy', 'ratt', 'dep-' . $gim->getId(), 'dep-' . $info->getId())[0]);
         self::assertSame(200, $this->champ('dleroy', 'dech', '96', '0')[0]);
         $s = static::getContainer()->get(Enseignants::class);
         $avis = fn (string $login) => array_map(static fn ($x) => [$x['avant'], $x['apres']], $s->etat($this->personne($login), $this->annee())['avis']);
-        self::assertSame([['96 h', '0 h'], ['non affiché', 'non affiché']], $avis('emoreau'));
-        self::assertSame([['96 h, raison privée', '0 h'], ['responsabilité du département', 'raison privée']], $avis('adurand'));
+        self::assertSame([['96 h', '0 h']], $avis('emoreau'));
+        self::assertSame([['96 h, responsabilité du département', '0 h']], $avis('adurand'));
     }
 
     public function testLesEcransDesDroitsNEnvoientAucuneCoordonnee(): void
@@ -357,5 +362,28 @@ class EnseignantsTest extends AvecDonneesDeDemo
                 self::assertStringNotContainsString($x, $html, $url);
             }
         }
+    }
+
+    /** Prendre dans sa formation quelqu'un d'un autre département ne donne pas ses données RH, et ce département le sait. */
+    public function testAjouterNeDonnePasLesDonneesRh(): void
+    {
+        $gea = $this->em()->getRepository(Departement::class)->findOneBy(['nom' => 'Département GEA']);
+        $lp = 'LP Développement web';
+        $this->personne('hfournier')->setIdentifiantRh('RH-555');
+        $this->fiche('hfournier')->setDecharge(12)->setMotifDecharge('raison privée');
+        $this->em()->flush();
+        $this->donnerDroit('jnoel', $gea);
+        $this->connecter('dleroy');
+        $id = (string) $this->personne('hfournier')->getId();
+        [$statut, $r] = $this->appel('ajouter', ['personne' => $id], $lp);
+        self::assertSame(200, $statut);
+        self::assertStringNotContainsString('RH-555', json_encode($r));
+        self::assertStringNotContainsString('raison privée', json_encode($r, \JSON_UNESCAPED_UNICODE));
+        [$statut] = $this->appel('fiche', ['personne' => $id, 'nom' => 'Fournier', 'avant_nom' => 'Fournier', 'tel' => '05 00 00 00 00', 'avant_tel' => '', 'rh' => 'RH-1', 'avant_rh' => ''], $lp);
+        self::assertSame(200, $statut);
+        $this->em()->clear();
+        self::assertSame(['05 00 00 00 00', 'RH-555'], [$this->personne('hfournier')->getTelephone(), $this->personne('hfournier')->getIdentifiantRh()]);
+        $etat = static::getContainer()->get(Enseignants::class)->etat($this->personne('jnoel'), $this->annee());
+        self::assertSame(['téléphone', 'formations'], array_column($etat['avis'], 'champ'));
     }
 }

@@ -62,7 +62,7 @@ def ouvrir(serveur, navigateur):
     contextes = []
 
     def _ouvrir(login, module='Dév web'):
-        ctx = navigateur.new_context(viewport={'width': 1366, 'height': 860})
+        ctx = navigateur.new_context(bypass_csp=True, viewport={'width': 1366, 'height': 860})
         contextes.append(ctx)
         page = ctx.new_page()
         page.erreurs = []

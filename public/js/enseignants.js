@@ -36,7 +36,7 @@
         const dech = Number(p.dech) > 0;
         const cells = r ? `<td>${vide(libStatut(p.statut))}</td><td>${dech ? `${nbr(p.dech)} h${p.motif === undefined ? '' : `, ${vide(p.motif)}`}` : p.dech === '' ? '<span class="pm-discret">non saisie</span>' : '<span class="pm-discret">aucune</span>'}</td><td>${vide(libRatt(p.ratt))}</td><td>${vide(p.hp)}</td>`
             : `<td><select ${k('statut')} class="${alerte(!p.statut)}" aria-label="Statut, ${qui}">${optsStatut(p.statut, 'à choisir')}</select></td>
-            <td><input ${k('dech')} class="en-h" inputmode="decimal" value="${nbr(p.dech)}" aria-label="Heures de décharge, ${qui}"> h <input ${k('motif')} class="en-motif${alerte(dech && !p.motif)}" value="${esc(p.motif)}" title="${esc(p.motif)}" maxlength="120" placeholder="motif à saisir" aria-label="Motif de la décharge, ${qui}"${dech ? '' : ' hidden'}></td>
+            <td><input ${k('dech')} class="en-h" inputmode="decimal" value="${nbr(p.dech)}" aria-label="Heures de décharge, ${qui}"> h ${p.motif === undefined && dech ? '<span class="pm-discret" title="Seul le département de rattachement voit et modifie le motif">motif réservé</span> ' : ''}<input ${k('motif')} class="en-motif${alerte(dech && p.motif === '')}" value="${esc(p.motif)}" title="${esc(p.motif)}" maxlength="120" placeholder="motif à saisir" aria-label="Motif de la décharge, ${qui}"${dech && p.motif !== undefined ? '' : ' hidden'}></td>
             <td><select ${k('ratt')} class="${alerte(!p.ratt)}" aria-label="Rattachement, ${qui}">${optsRatt(p.ratt)}</select></td>
             <td><input ${k('hp')} class="en-hp${alerte(!p.hp)}" value="${esc(p.hp)}" maxlength="30" placeholder="à saisir" aria-label="Code Hyperplanning, ${qui}"></td>`;
         const forms = f.form === 'toutes' ? `<td>${S.formations.filter((x) => p.f[x.id]).map((x) => esc(x.nom)).join(', ')}</td>` : '';
@@ -85,17 +85,17 @@
     function majLigne(id) {
         const p = parId(id); if (!p || !cellule('statut', id)) return;
         ['statut', 'dech', 'motif', 'ratt', 'hp'].forEach((c) => {
-            const e = cellule(c, id), v = c === 'dech' ? nbr(p.dech) : p[c];
+            const e = cellule(c, id), v = c === 'dech' ? nbr(p.dech) : p[c] ?? '';
             // une case où l'on tape déjà la suite, ou refusée, garde ce qui y est écrit
             const sale = e.value !== (e.tagName === 'SELECT' ? e.dataset.avant : e.defaultValue) && e.dataset.fait !== e.value;
             if (e.tagName === 'SELECT') e.innerHTML = c === 'statut' ? optsStatut(sale ? e.value : v, 'à choisir') : optsRatt(sale ? e.value : v);
             else { if (!sale) e.value = v; e.defaultValue = v; }
-            if (!sale) e.dataset.avant = p[c];
+            if (!sale) e.dataset.avant = p[c] ?? '';
             delete e.dataset.fait;
         });
         const manque = (c, x) => cellule(c, id).classList.toggle('en-manque', !!x), dech = Number(p.dech) > 0;
-        manque('statut', !p.statut); manque('ratt', !p.ratt); manque('hp', !p.hp); manque('motif', dech && !p.motif);
-        cellule('motif', id).hidden = !dech; cellule('motif', id).title = p.motif;
+        manque('statut', !p.statut); manque('ratt', !p.ratt); manque('hp', !p.hp); manque('motif', dech && p.motif === '');
+        cellule('motif', id).hidden = !dech || p.motif === undefined; cellule('motif', id).title = p.motif || '';
         document.querySelector(`[data-autre="${id}"]`).textContent = prevenu(p);
         compterManques();
     }
@@ -133,7 +133,7 @@
         const efface = c === 'dech' && motif && !parId(id)?.motif, dits = [efface && `Décharge effacée, avec son motif « ${esc(motif)} ».`, r.prevenus.length && `ⓘ Changement de ${NOMS[c]} : ${r.prevenus.map(esc).join(' et ')} ${r.prevenus.length > 1 ? 'sont prévenus' : 'est prévenu'}.`].filter(Boolean);
         if (dits.length) retour = {id, c, avant, motif: efface ? motif : ''};
         sousLigne(id, dits.join(' '), {suite: dits.length ? '<button type="button" class="pm-btn pm-petit" data-a="revenir">Annuler</button>' : ''});
-        if (c === 'dech' && Number(parId(id)?.dech) > 0 && !parId(id).motif && [document.body, t].includes(document.activeElement)) cellule('motif', id).focus();
+        if (c === 'dech' && Number(parId(id)?.dech) > 0 && parId(id).motif === '' && [document.body, t].includes(document.activeElement)) cellule('motif', id).focus();
     }
 
     // ---------- avis au département : changements faits par d'autres formations ----------
@@ -173,9 +173,9 @@
         if (panneau === 'creer' || panneau === 'fiche') {
             const x = panneau === 'fiche' ? parId(fiche) : null, m = q.trim().split(/\s+/), [prenom, nom] = x ? [x.prenom, x.nom] : m.length > 1 ? [m[0], m.slice(1).join(' ')] : ['', m[0] || ''], maj = (t) => x ? t : t.replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase());
             const ch = (n, lib, v, aide = '', plus = '', max = 60) => `<label>${lib}<input name="${n}" value="${esc(v)}" data-avant="${esc(v)}" maxlength="${max}" autocomplete="off"${plus}>${aide && `<span class="en-aide">${aide}</span>`}</label>`;
-            o.innerHTML = `<form class="en-panneau" id="f-creer" novalidate>${tete(x ? `Fiche de ${esc(nomP(x))}` : 'Créer une personne')}<div class="en-champs">${ch('nom', 'Nom', maj(nom))}${ch('prenom', 'Prénom', maj(prenom))}${ch('login', 'Identifiant CAS', x?.login || '', x?.login ? 'ne se modifie pas' : 'ou l\'identifiant RH à droite', x?.login ? ' readonly' : '', 50)}${ch('rh', 'Identifiant RH', x?.rh || '', 'pour un vacataire sans compte CAS', '', 30)}${ch('mail', 'Mail professionnel', x?.mail || '', '', ' type="email"', 120)}${ch('tel', 'Téléphone (facultatif)', x?.tel || '', '', '', 20)}
+            o.innerHTML = `<form class="en-panneau" id="f-creer" novalidate>${tete(x ? `Fiche de ${esc(nomP(x))}` : 'Créer une personne')}<div class="en-champs">${ch('nom', 'Nom', maj(nom))}${ch('prenom', 'Prénom', maj(prenom))}${ch('login', 'Identifiant CAS', x?.login || '', x?.login ? 'ne se modifie pas' : 'ou l\'identifiant RH à droite', x?.login ? ' readonly' : '', 50)}${x && x.rh === undefined ? '' : ch('rh', 'Identifiant RH', x?.rh || '', 'pour un vacataire sans compte CAS', '', 30)}${ch('mail', 'Mail professionnel', x?.mail || '', '', ' type="email"', 120)}${ch('tel', 'Téléphone (facultatif)', x?.tel || '', '', '', 20)}
                 ${x ? '' : `<label>Statut en ${esc(S.annee)}<select name="statut">${optsStatut('', 'à choisir')}</select></label><label>Rattachement en ${esc(S.annee)}<select name="ratt">${optsRatt('')}</select></label>${ch('hp', 'Code Hyperplanning', '', 'peut être complété plus tard', '', 30)}`}</div>
-                ${x ? '<p class="pm-discret">Ces informations valent pour toutes les années et toutes les formations. Chaque modification est tracée.</p>' : ''}<div id="p-err" role="alert"></div><div class="en-ligne" id="p-btns"><button type="submit" class="pm-btn pm-principal">${x ? 'Enregistrer' : 'Créer et ajouter'}</button><button type="button" class="pm-btn" data-a="${x ? 'fermer' : 'ajouter'}">${x ? 'Annuler' : '← Revenir à la recherche'}</button></div></form>`;
+                ${x ? `<p class="pm-discret">Ces informations valent pour toutes les années et toutes les formations. Chaque modification est tracée.${x.rh === undefined ? ' L\'identifiant RH n\'est visible que par le département de rattachement, qui est prévenu des changements.' : ''}</p>` : ''}<div id="p-err" role="alert"></div><div class="en-ligne" id="p-btns"><button type="submit" class="pm-btn pm-principal">${x ? 'Enregistrer' : 'Créer et ajouter'}</button><button type="button" class="pm-btn" data-a="${x ? 'fermer' : 'ajouter'}">${x ? 'Annuler' : '← Revenir à la recherche'}</button></div></form>`;
         }
     }
     const sansFiltre = () => { f = {...f, texte: '', statut: '', inc: false}; };

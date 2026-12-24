@@ -2,9 +2,11 @@
 
 namespace App\Service;
 
+use App\Entity\AvisDepartement;
 use App\Entity\CaseSeance;
 use App\Entity\Decoupage;
 use App\Entity\EnseignantModule;
+use App\Entity\Modification;
 use App\Entity\Module;
 use App\Entity\Personne;
 use App\Entity\Pole;
@@ -13,9 +15,9 @@ use App\Entity\SemaineModule;
 use App\Entity\SemainePromotion;
 use App\Entity\TypeSalle;
 use App\Entity\TypeSeance;
+use App\Enum\EtatPromotion;
 use App\Enum\NatureSeance;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\OptimisticLockException;
 
 /**
  * Enregistrements de l'écran d'un module, toujours vérifiés par le serveur (NF1) :
@@ -23,6 +25,7 @@ use Doctrine\ORM\OptimisticLockException;
  *   n'est pas écrasée, le conflit est renvoyé au navigateur avec la valeur enregistrée ;
  * - les remarques et l'ordre d'une semaine ;
  * - l'entête (identité, promotions, types de séance, enseignants), avec le numéro de version de l'entête.
+ * Les écritures passent une à la fois (VerrouEcriture) ; tout va au journal, objet mod-7 (T1).
  * Une case vidée est gardée à 0 : son numéro de version continue (pas de retour à une ancienne version).
  */
 class EnregistrementModule
@@ -30,7 +33,7 @@ class EnregistrementModule
     /** Identifiants provisoires donnés par le navigateur aux types et enseignants qu'il crée */
     public const PROVISOIRE = 1000000;
 
-    public function __construct(private readonly EntityManagerInterface $em, private readonly EtatModule $etat, private readonly Enseignants $enseignants)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly Enseignants $enseignants, private readonly Droits $droits)
     {
     }
 
@@ -137,24 +140,50 @@ class EnregistrementModule
                 }
                 $this->em->persist($c = new CaseSeance($e, $t, $sem['lundi']));
             }
+            $avant = self::enClair($c);
             $c->setNombre($n)->setSalle($salle)->setEvaluation(!empty($x['eval']))->setGroupes($grp)->marquerModifiee($moi);
-            try {
-                $this->em->flush();
-            } catch (OptimisticLockException) {
-                $this->em->refresh($c);
-                $r['conflits'][$cle] = EtatModule::caseJson($c);
-                continue;
-            }
+            $this->noter($moi, $m, 'séances ' . $num . ' ' . $e->getNomCourt() . ' ' . $t->getNature()->value . ' ' . str_replace('.', ',', (string) $t->getDuree()) . ' h', $avant, self::enClair($c));
+            $this->em->flush();
             $r['ok'][$cle] = $c->getVersion();
         }
 
         return $r;
     }
 
-    /** @param list<array<string, mixed>> $semaines [{s: « 2026-09-21 », plan, peda, cmtd, tdtp}] */
-    public function enregistrerSemaines(Module $m, array $semaines): void
+    /** Une case en une ligne, pour le journal : « 3 · salle TD · évaluation · groupes 1:TD1 ». */
+    private static function enClair(CaseSeance $c): string
+    {
+        return implode(' · ', array_filter([
+            str_replace('.', ',', (string) $c->getNombre()),
+            $c->getSalle() ? 'salle ' . $c->getSalle()->getNom() : '',
+            $c->isEvaluation() ? 'évaluation' : '',
+            $c->getGroupes() ? 'groupes ' . implode(' ', $c->getGroupes()) : '',
+        ], static fn (string $x) => '' !== $x));
+    }
+
+    private function noter(Personne $moi, Module $m, string $champ, string $avant, string $apres): void
+    {
+        if ($avant !== $apres) {
+            $this->em->persist(new Modification($moi, FicheDroits::cle($m), mb_substr(trim($m->getCode() . ' ' . $m->getNomUsuel()), 0, 150), mb_substr($champ, 0, 60), '' === $avant ? null : $avant, '' === $apres ? null : $apres, $m->getAnnee()));
+        }
+    }
+
+    /**
+     * Seul ce qui a changé dans le navigateur est écrit, et seulement si personne d'autre ne l'a changé entre-temps (T1).
+     *
+     * @param list<array<string, mixed>> $semaines [{s: « 2026-09-21 », plan, peda, cmtd, tdtp, avant: {plan, peda, cmtd, tdtp}}]
+     *
+     * @return array<string, array<string, mixed>> par semaine refusée : les valeurs enregistrées et leur auteur
+     */
+    public function enregistrerSemaines(Module $m, Personne $moi, array $semaines): array
     {
         $cal = $this->semaines($m);
+        $lire = static fn (array $x): array => [
+            'plan' => mb_substr(trim((string) ($x['plan'] ?? '')), 0, 500), 'peda' => mb_substr(trim((string) ($x['peda'] ?? '')), 0, 500),
+            'cmtd' => !empty($x['cmtd']), 'tdtp' => !empty($x['tdtp']),
+        ];
+        $noms = ['plan' => 'remarque', 'peda' => 'remarque pédagogique', 'cmtd' => 'CM avant TD', 'tdtp' => 'TD avant TP'];
+        $conflits = [];
         foreach (\array_slice($semaines, 0, 120) as $x) {
             $sem = $cal[(string) ($x['s'] ?? '')] ?? null;
             if (!$sem) {
@@ -164,11 +193,58 @@ class EnregistrementModule
             if (!$sm) {
                 $this->em->persist($sm = new SemaineModule($m, $sem['lundi']));
             }
-            $sm->setRemarquePlanification(mb_substr(trim((string) ($x['plan'] ?? '')), 0, 500))
-                ->setRemarquePedagogique(mb_substr(trim((string) ($x['peda'] ?? '')), 0, 500))
-                ->setCmAvantTd(!empty($x['cmtd']))->setTdAvantTp(!empty($x['tdtp']));
+            $num = $sem['lundi']->format('Y-m-d');
+            $actuel = ['plan' => $sm->getRemarquePlanification() ?? '', 'peda' => $sm->getRemarquePedagogique() ?? '', 'cmtd' => $sm->isCmAvantTd(), 'tdtp' => $sm->isTdAvantTp()];
+            [$avant, $voulu] = [$lire((array) ($x['avant'] ?? [])), $lire($x)];
+            $change = array_filter($voulu, static fn ($v, $k) => $v !== $avant[$k] && $v !== $actuel[$k], \ARRAY_FILTER_USE_BOTH);
+            foreach (array_keys($change) as $k) {
+                if ($avant[$k] !== $actuel[$k]) {
+                    $qui = $this->em->getRepository(Modification::class)->findOneBy(['objet' => FicheDroits::cle($m), 'champ' => "séances $num {$noms[$k]}"], ['id' => 'DESC'])?->getAuteur();
+                    $conflits[$num] = $actuel + ['par' => $qui?->getNomComplet()];
+                    continue 2;
+                }
+            }
+            foreach ($change as $k => $v) {
+                $texte = static fn ($z) => \is_bool($z) ? ($z ? 'oui' : 'non') : $z;
+                $this->noter($moi, $m, "séances $num {$noms[$k]}", $texte($actuel[$k]), $texte($v));
+            }
+            $final = $change + $actuel;
+            $sm->setRemarquePlanification($final['plan'])->setRemarquePedagogique($final['peda'])->setCmAvantTd($final['cmtd'])->setTdAvantTp($final['tdtp']);
         }
         $this->em->flush();
+
+        return $conflits;
+    }
+
+    /** L'entête en clair, partie par partie, pour le journal. @return array<string, string> */
+    private function photo(Module $m): array
+    {
+        $noms = static fn (iterable $l, callable $f): string => implode(', ', array_map($f, $l instanceof \Traversable ? iterator_to_array($l, false) : $l));
+        $types = $m->getTypesSeance()->getValues();
+        usort($types, static fn (TypeSeance $a, TypeSeance $b) => $a->getRang() <=> $b->getRang());
+        $ens = $m->getEnseignants()->getValues();
+        usort($ens, static fn (EnseignantModule $a, EnseignantModule $b) => $a->getRang() <=> $b->getRang());
+        $type = static fn (TypeSeance $t): string => $t->getNature()->value . ' ' . str_replace('.', ',', (string) $t->getDuree()) . ' h';
+
+        return [
+            'noms' => $m->getNomUsuel() . ' ; ' . $m->getNomEmploiDuTemps() . ($m->isHorsPresence() ? ' ; hors présence' : ''),
+            'pôle' => $m->getPole()?->getNom() ?? '',
+            'codes Apogée' => $noms($m->getElements(), static fn ($x) => (string) $x->getCodeApogee()),
+            'promotions' => $noms($m->getPromotions(), static fn (Promotion $p) => $p->getNomCourt()),
+            'types de séance' => $noms($types, static fn (TypeSeance $t) => $type($t) . ' en ' . $t->getSalleParDefaut()->getNom() . ($t->isReunirPromotions() ? ', promotions réunies' : '')
+                . ' (' . $noms($m->getPromotions(), static fn (Promotion $p) => $t->decoupagePour($p)?->getNom() ?? 'à choisir') . ')'),
+            'enseignants' => $noms($ens, static fn (EnseignantModule $e) => $e->getNomCourt() . ' (' . $noms($e->getTypesAssures(), $type) . ')'),
+            'séances' => str_replace('.', ',', (string) round((float) $this->em->createQuery('SELECT SUM(c.nombre) FROM App\Entity\CaseSeance c JOIN c.enseignant e WHERE e.module = :m')->setParameter('m', $m)->getSingleScalarResult(), 1)) . ' séances',
+        ];
+    }
+
+    /** Une promotion d'un autre département rejoint ou quitte le module : son département est prévenu (3.4.5, décidé le 24/12/2026). */
+    private function prevenir(Personne $moi, Module $m, Promotion $p, bool $ajoutee): void
+    {
+        $d = $p->getFormation()->getDepartementEn($m->getAnnee());
+        if ($d && $d !== $m->getFormationPorteuse()->getDepartementEn($m->getAnnee())) {
+            $this->em->persist(new AvisDepartement($d, null, $m->getAnnee(), $moi, 'promotion ' . $p->getNomCourt(), $ajoutee ? null : 'rattachée', $ajoutee ? 'rattachée' : 'retirée', $m));
+        }
     }
 
     private function supprimerCases(?EnseignantModule $e, ?TypeSeance $t): void
@@ -194,6 +270,7 @@ class EnregistrementModule
      */
     public function enregistrerEntete(Module $m, Personne $moi, array $d): array
     {
+        $photo = $this->photo($m);
         // identité (3.4.1)
         $id = \is_array($d['identite'] ?? null) ? $d['identite'] : [];
         $usuel = trim((string) ($id['nomUsuel'] ?? $m->getNomUsuel()));
@@ -206,7 +283,15 @@ class EnregistrementModule
             $m->setCouleur(strtolower($id['couleur']));
         }
         $pole = isset($id['pole']) ? $this->em->find(Pole::class, (int) $id['pole']) : null;
-        $m->setPole($pole && $pole->getFormation() === $m->getFormationPorteuse() ? $pole : $m->getPole());
+        if ($pole && $pole !== $m->getPole() && $pole->getFormation() === $m->getFormationPorteuse()) {
+            // changer de pôle retire le module à l'un et le donne à l'autre : il faut la modification sur les deux
+            foreach ([$m->getPole() ?? $pole, $pole] as $x) {
+                if (!$this->droits->surPole($moi, $m->getAnnee(), $m->getFormationPorteuse(), $x)) {
+                    throw new \DomainException('Pour changer le pôle du module, il faut la modification sur le pôle ' . $x->getNom() . '.');
+                }
+            }
+            $m->setPole($pole);
+        }
         foreach ($m->getElements() as $me) {
             $code = $id['codes'][(string) $me->getId()] ?? null;
             if (\is_string($code) && \in_array($code, $me->getElement()->getCodesApogee(), true)) {
@@ -225,8 +310,17 @@ class EnregistrementModule
         if (!$promos) {
             throw new \DomainException('Un module garde au moins une promotion.');
         }
+        foreach ($promos as $p) {
+            if (!$m->getPromotions()->contains($p)) {
+                if (EtatPromotion::Verrouillee === $p->getEtat()) {
+                    throw new \DomainException('La planification de ' . $p->getNomCourt() . ' est verrouillée : cette promotion ne peut pas rejoindre un module.');
+                }
+                $this->prevenir($moi, $m, $p, true);
+            }
+        }
         foreach ($m->getPromotions()->toArray() as $p) {
             if (!isset($promos[$p->getId()])) {
+                $this->prevenir($moi, $m, $p, false);
                 $m->retirerPromotion($p);
                 foreach ($m->getTypesSeance() as $t) {
                     $t->retirerDecoupagePour($p);
@@ -341,6 +435,11 @@ class EnregistrementModule
             }
         }
         $m->incrementerVersionEntete();
+        $this->em->flush();
+        $apres = $this->photo($m);
+        foreach ($photo as $quoi => $avant) {
+            $this->noter($moi, $m, "entête : $quoi", $avant, $apres[$quoi]);
+        }
         $this->em->flush();
 
         return [

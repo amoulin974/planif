@@ -69,7 +69,7 @@ Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app
 ## Droits
 
 - `Affectation` (table `affectation`) : un droit donné à une personne pour une année, dans un domaine (`planification` ou `financier`), en lecture ou en modification, sur un seul nœud : une colonne par niveau (`composante_id`, `departement_id`, `formation_id`, `pole_id`, `module_id`) et une contrainte `CHECK` « une seule renseignée » (modèle tranché le 21/12/2026). Début, fin (retirer un droit clôt l'affectation, qui reste dans l'historique), personne qui l'a donné (jamais soi-même). Un droit financier porte au minimum sur une formation.
-- `src/Service/Droits.php`, service unique : les droits descendent l'arborescence (composante › département › formation porteuse › pôle › module), recalculés à chaque requête, sans cache des droits effectifs. Voir un module : un droit donné ou y enseigner ; le modifier : un droit de modification au-dessus, ou y enseigner tant que ses promotions sont ouvertes ; une promotion verrouillée fige tout le monde. L'administrateur garde tous les droits (installation, dépannage).
+- `src/Service/Droits.php`, service unique : les droits descendent l'arborescence (composante › département › formation porteuse › pôle › module), recalculés à chaque requête, sans cache des droits effectifs. Voir un module : un droit donné ou y enseigner ; le modifier : un droit de modification sur le module ou au-dessus ; y enseigner, tant que ses promotions sont ouvertes, ouvre la grille mais pas l'entête (1.2.8, `ListeModules::lectureEntete`) ; une promotion verrouillée fige tout le monde. L'administrateur garde tous les droits (installation, dépannage).
 - La liste des modules ne montre que les modules visibles ; l'écran d'un module et ses appels JSON répondent 403 hors des droits.
 - `AccesSubscriber` : une personne sans droit ni module pour l'année est renvoyée vers `/pas-encore-acces` (0.1.2), qui liste les responsables de département (`Departement.responsable`, rôle de contact, 0.3.8).
 
@@ -80,6 +80,7 @@ Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app
 - **Promotions** : `ChoixMaquette` (maquette d'un semestre pour une année), `Promotion::etape`. `VolumeMaximal` garde la valeur saisie à chaque niveau, `Promotion::volumeMaximal` le résultat de la cascade.
 - **Enseignants** : `PersonneAnnee` (statut, décharge, rattachement), `Intervention` (disponible dans une formation), `AvisDepartement`. Une personne sans compte CAS a un `identifiantRh` et ne se connecte pas.
 - **Référentiels** : `Statut` et `StatutAnnee`, `TypeEnseignement`, `TypeSalle`, `NombreSalles`, `Pole` ; `desactive` au lieu de supprimer.
+- **Statuts** : `php bin/console app:statuts` crée les onze statuts de la v1 pour les années non closes ; se relance sans rien écraser.
 - **Clés des nœuds** : `cmp-1`, `dep-2`, `for-3` (`FicheDroits::cle`), `pro-4` pour une promotion.
 - **Navigateur** : `public/js/commun.js` (`PL`) porte les outils des écrans de configuration ; `saisie.css` et `iteration3.css` leur mise en page.
 
@@ -102,12 +103,14 @@ Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app
 - **Modules** (UC-21) : `CreationModules` crée en une transaction les modules des éléments qui n'en ont pas ; types communs réunis avec leur promotion porteuse ; un élément hors UE donne un module par étape, « hors présence », sans type s'il n'a pas d'heures CM, TD ou TP. `SuppressionModule` retire le module et ce qui en dépend (3.3.1).
 - **Enseignants** (UC-17) : une personne est dans une formation par son `Intervention` ou par un module ; aucun droit n'en vient. `AvisDepartement` est écrit quand le changement vient d'une autre formation que le département de rattachement.
 - **Référentiels** (UC-18) : clés `sta-1`, `typ-CM`, `sal-3`, `pol-4` ; utilisé, un élément se désactive ; jamais utilisé, il se supprime.
+- **Une écriture à la fois** : `VerrouEcriture` prend un verrou MariaDB (`GET_LOCK`) avant chaque action qui écrit, et le rend avec la réponse ; comparer puis écrire (T1) n'a donc pas de faille entre deux personnes. `tests/concurrence.py` le vérifie sur MariaDB.
+- **En-têtes de sécurité** : `EntetesSecurite` (CSP : aucun script en ligne ni d'un autre site).
+- **Données RH** : motif de décharge et identifiant RH ne partent qu'au département de rattachement (`Enseignants::voitDonneesRh`).
 - `EnregistrementJson` : trait des contrôleurs JSON (jeton, `Refus`).
 
 ## Connexion
 
 Page `/connexion`, trois façons de se connecter :
 - **CAS de l'université** (0.1.1) : prévu, désactivé (`APP_CAS=0`) tant que le CAS n'est pas joignable depuis l'hébergement ; `/connexion/cas` l'explique et renvoie vers la connexion.
-- **Statuts** : `php bin/console app:statuts` crée les onze statuts de la v1 pour les années non closes ; se relance sans rien écraser.
-- **Compte local** : identifiant et mot de passe (`ConnexionLocaleAuthenticator`) ; seule l'empreinte du mot de passe est enregistrée (`personne.mot_de_passe`, hachage « auto » de Symfony) ; même message pour un identifiant inconnu et un mauvais mot de passe ; 5 essais manqués pour un identifiant depuis une adresse bloquent 15 minutes (pool de cache `cache.connexion`). Les comptes se créent sur le serveur : `php bin/console app:compte-local <identifiant>` (demande prénom, nom et courriel pour une nouvelle personne, puis le mot de passe sans l'afficher, 12 caractères au moins) ; `--administrateur` pour la première administratrice ou le premier administrateur, `--retirer` pour fermer le compte local.
+- **Compte local** : identifiant et mot de passe (`ConnexionLocaleAuthenticator`) ; seule l'empreinte du mot de passe est enregistrée (`personne.mot_de_passe`, hachage « auto » de Symfony) ; même message pour un identifiant inconnu et un mauvais mot de passe ; 5 essais manqués pour un identifiant depuis une adresse, 30 depuis une adresse ou 50 sur un compte bloquent 15 minutes (pool de cache `cache.connexion`) ; chaque connexion va dans `JournalConnexion` (douze mois). Les comptes se créent sur le serveur : `php bin/console app:compte-local <identifiant>` (demande prénom, nom et courriel pour une nouvelle personne, puis le mot de passe sans l'afficher, 12 caractères au moins) ; `--administrateur` pour la première administratrice ou le premier administrateur, `--retirer` pour fermer le compte local.
 - **Démonstration** (`APP_DEMO=1`) : choix d'une personne fictive, sans mot de passe.

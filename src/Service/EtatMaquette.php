@@ -362,7 +362,7 @@ class EtatMaquette
     /** Change dès qu'une modification est enregistrée dans l'outil : évite de tout recalculer à chaque rafraîchissement. */
     public function version(): string
     {
-        $x = $this->em->createQuery('SELECT COUNT(j.id) AS n, MAX(j.id) AS d FROM ' . Modification::class . ' j')->getSingleResult();
+        $x = $this->em->createQuery('SELECT COUNT(j.id) AS n, MAX(j.id) AS d FROM ' . Modification::class . " j WHERE j.champ NOT LIKE 'séances%'")->getSingleResult(); // les séances ne changent aucune maquette
 
         return $x['n'] . '-' . $x['d'];
     }

@@ -22,8 +22,9 @@ class AvisDepartement
     public function __construct(
         #[ORM\ManyToOne, ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
         private Departement $departement,
-        #[ORM\ManyToOne, ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-        private Personne $personne,
+        /** la personne concernée, ou le module (promotion rattachée ou retirée par une autre formation, 3.4.5) */
+        #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'CASCADE')]
+        private ?Personne $personne,
         #[ORM\ManyToOne, ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
         private Annee $annee,
         #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'SET NULL')]
@@ -34,6 +35,8 @@ class AvisDepartement
         private ?string $avant,
         #[ORM\Column(length: 150, nullable: true)]
         private ?string $apres,
+        #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'CASCADE')]
+        private ?Module $module = null,
     ) {
         $this->date = new \DateTimeImmutable();
     }
@@ -41,8 +44,9 @@ class AvisDepartement
     public function getId(): ?int { return $this->id; }
     public function getDepartement(): Departement { return $this->departement; }
     public function setDepartement(Departement $v): static { $this->departement = $v; return $this; }
-    public function getPersonne(): Personne { return $this->personne; }
-    public function setPersonne(Personne $v): static { $this->personne = $v; return $this; }
+    public function getPersonne(): ?Personne { return $this->personne; }
+    public function setPersonne(?Personne $v): static { $this->personne = $v; return $this; }
+    public function getModule(): ?Module { return $this->module; }
     public function getAnnee(): Annee { return $this->annee; }
     public function setAnnee(Annee $v): static { $this->annee = $v; return $this; }
     public function getAuteur(): ?Personne { return $this->auteur; }

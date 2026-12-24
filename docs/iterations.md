@@ -50,3 +50,5 @@ Objectif (analyse) : gérer ce qui entoure les modules, et reprendre les donné
 Choix techniques (18/12/2026) : Symfony + Twig + JavaScript, MariaDB, dépôt public. Saisie à plusieurs par rafraîchissement régulier dans l'itération 1 ; Mercure plus tard si le serveur de production le permet, sans changer l'écran.
 
 Déploiement (21/12/2026) : sur o2switch (hébergement mutualisé), la saisie à plusieurs reste au rafraîchissement toutes les 5 s. Sur le serveur de l'IUT, où toute image Docker est permise, la cible est Docker Compose (application, MariaDB 11.4, hub Mercure `dunglas/mercure`) : PHP publie chaque enregistrement réussi, Mercure prévient les navigateurs, le rafraîchissement reste en secours. Voir `docs/architecture.md`, « Temps réel avec Mercure ».
+
+Avant les premières données réelles (reprise de la v1, lot 8) : `APP_DEMO=0`, `APP_ENV=prod` et un `APP_SECRET` propre au serveur. En démonstration, n'importe qui entre sous n'importe quel compte, sans mot de passe ; c'est voulu tant que la base ne contient que des données fictives.

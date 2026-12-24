@@ -127,9 +127,10 @@ class ModuleController extends AbstractController
             return $r;
         }
         $d = json_decode($request->getContent(), true);
-        $enr->enregistrerSemaines($module, \is_array($d['semaines'] ?? null) ? $d['semaines'] : []);
+        /** @var Personne $moi */
+        $moi = $this->getUser();
 
-        return new JsonResponse(['ok' => true]);
+        return new JsonResponse(['conflits' => (object) $enr->enregistrerSemaines($module, $moi, \is_array($d['semaines'] ?? null) ? $d['semaines'] : [])]);
     }
 
     #[Route('/modules/{id}/entete', name: 'module_entete', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -140,6 +141,9 @@ class ModuleController extends AbstractController
         }
         /** @var Personne $moi */
         $moi = $this->getUser();
+        if ($lecture = $this->liste->lectureEntete($module, $moi)) {
+            return new JsonResponse(['erreur' => "Entête en lecture seule : $lecture."], 403);
+        }
         $d = json_decode($request->getContent(), true);
         if (!\is_array($d)) {
             return new JsonResponse(['erreur' => 'Données illisibles.'], 400);
@@ -150,7 +154,7 @@ class ModuleController extends AbstractController
         try {
             $corres = $em->wrapInTransaction(static fn () => $enr->enregistrerEntete($module, $moi, $d));
         } catch (\DomainException $e) {
-            // rien n'est enregistré ; le navigateur recharge l'état au rafraîchissement suivant
+            // rien n'est enregistré ; le navigateur recharge aussitôt l'état
             return new JsonResponse(['erreur' => $e->getMessage()], 422);
         }
 

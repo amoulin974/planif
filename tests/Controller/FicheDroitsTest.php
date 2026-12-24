@@ -7,6 +7,9 @@ use App\Entity\Departement;
 use App\Entity\Formation;
 use App\Entity\Pole;
 use App\Service\FicheDroits;
+use App\Entity\Affectation;
+use App\Entity\Modification;
+use App\Enum\DomaineDroit;
 use App\Tests\AvecDonneesDeDemo;
 
 /** Fiche des droits d'une personne (UC-1) : chaque changement est vérifié dans le périmètre de qui enregistre. */
@@ -95,6 +98,18 @@ final class FicheDroitsTest extends AvecDonneesDeDemo
         [$statut, $r] = $this->enregistrer('jnoel', [$info], [$info], true);
         self::assertSame(200, $statut, json_encode($r));
         self::assertTrue($r['etat']['admin']);
+        self::assertSame(['non', 'oui'], [($x = $this->em()->getRepository(Modification::class)->findOneBy(['champ' => 'administrateur']))->getAvant(), $x->getApres()]);
+
+        // il reste toujours une personne pour administrer la planif
+        $this->connecter('jnoel');
+        self::assertSame(200, $this->enregistrer('ilambert', [], [], false)[0]);
+        $iut = $this->em()->getRepository(Composante::class)->findOneBy([]);
+        $this->em()->persist(new Affectation($this->personne('dleroy'), $this->module('SQL')->getAnnee(), DomaineDroit::Planification, $iut, true, $this->personne('ilambert'), new \DateTimeImmutable('2026-08-01')));
+        $this->em()->flush();
+        $this->connecter('dleroy');
+        [$statut, $r] = $this->enregistrer('jnoel', [$info], [$info], false);
+        self::assertSame(403, $statut);
+        self::assertStringContainsString('dernière personne', $r['erreur']);
     }
 
     public function testJetonObligatoire(): void
@@ -102,5 +117,16 @@ final class FicheDroitsTest extends AvecDonneesDeDemo
         $this->connecter('dleroy');
         [$statut] = $this->json('/personnes/' . $this->personne('jnoel')->getId() . '/droits', ['lecture' => [], 'modif' => []], 'faux');
         self::assertSame(403, $statut);
+    }
+
+    /** Un nom de module ne peut pas casser la page (seul gabarit qui n'échappait pas « < »). */
+    public function testUnNomDeModulePiegeNeCassePasLaPage(): void
+    {
+        $this->module('Dév web')->setNomUsuel('<!--<script>');
+        $this->em()->flush();
+        $this->connecter('dleroy');
+        $c = $this->client->request('GET', '/personnes/' . $this->personne('adurand')->getId() . '/droits');
+        self::assertStringNotContainsString('<!--<script>', (string) $this->client->getResponse()->getContent());
+        self::assertIsArray(json_decode($c->filter('#donnees')->text(null, false), true));
     }
 }

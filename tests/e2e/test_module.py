@@ -80,7 +80,7 @@ def test_coupure_de_connexion(ouvrir):
 
 
 def test_retirer_un_type_puis_annuler(ouvrir):
-    page = ouvrir('adurand')
+    page = ouvrir('dleroy')
     colonnes = page.locator('thead th.pm-type').count()
     page.click('#entete summary')
     page.click('#ong-types')
@@ -100,7 +100,7 @@ def test_retirer_un_type_puis_annuler(ouvrir):
 
 
 def test_promotion_sans_cours_et_deplacer_vers(ouvrir):
-    page = ouvrir('adurand')
+    page = ouvrir('dleroy')
     page.click('#entete summary')
     page.click('#ong-promos')
     page.select_option('#promo-choix', label='S3 A FA')
@@ -143,7 +143,7 @@ def test_panneau_maquette(ouvrir):
 
 
 def test_onglets_de_l_entete(ouvrir):
-    page = ouvrir('adurand')
+    page = ouvrir('dleroy')
     page.click('#entete summary')
     assert page.get_attribute('#ong-ens', 'aria-selected') == 'true'  # première visite : Enseignants
     page.focus('#ong-ens')
@@ -167,7 +167,7 @@ def test_onglets_de_l_entete(ouvrir):
 
 
 def test_un_decoupage_a_choisir_se_voit_et_mene_a_l_onglet(ouvrir):
-    page = ouvrir('adurand')
+    page = ouvrir('dleroy')
     page.click('#entete summary')
     page.click('#ong-promos')
     page.select_option('#promo-choix', label='S3 A FA')
@@ -185,7 +185,7 @@ def test_un_decoupage_a_choisir_se_voit_et_mene_a_l_onglet(ouvrir):
 
 
 def test_un_seul_ascenseur_celui_de_la_grille(ouvrir):
-    page = ouvrir('adurand')
+    page = ouvrir('dleroy')
     page.set_viewport_size({'width': 1366, 'height': 768})
     page.wait_for_timeout(300)
     assert page.evaluate('document.documentElement.scrollHeight <= window.innerHeight')
@@ -197,7 +197,7 @@ def test_un_seul_ascenseur_celui_de_la_grille(ouvrir):
 
 
 def test_colonne_a_pourvoir_bloque_l_export_puis_s_attribue(ouvrir):
-    page = ouvrir('adurand')
+    page = ouvrir('dleroy')
     page.click('#entete summary')
     page.click('#ong-ens')
     page.select_option('#ens-choix', '__pourvoir')
@@ -283,3 +283,42 @@ def test_saisie_dans_plusieurs_cases(ouvrir):
     assert lire() == ['5'] * 4
     page.keyboard.press('Control+z')
     assert lire() == ['7'] * 4
+
+
+def test_l_enseignant_du_module_ne_modifie_que_la_grille(ouvrir):
+    page = ouvrir('adurand')
+    assert page.evaluate("document.querySelector('input.pm-saisie').readOnly") is False
+    assert "Voir l'entête" in page.inner_text('#lien-entete')
+    page.click('#entete summary')
+    assert 'droit de modification' in page.inner_text('#b-entete')
+    assert page.is_disabled('#id-usuel')
+    for onglet in ('promos', 'types', 'ens'):
+        page.click(f'#ong-{onglet}')
+        assert page.locator('#entete-corps section:not([hidden]) .pm-ajout').is_hidden()
+        assert page.locator('#entete-corps section:not([hidden]) .pm-ctrl:enabled:visible').count() == 0
+
+
+def test_deux_remarques_sur_la_meme_semaine(ouvrir):
+    """La remarque d'un autre n'est pas écrasée : les deux sont montrées, on choisit."""
+    import sqlite3
+    from conftest import BASE
+    page = ouvrir('adurand')
+    rem = page.locator('button.pm-rem').nth(4)
+    lundi = rem.get_attribute('data-s')
+    page.evaluate("document.dispatchEvent(new Event('x'))")
+    rem.click()
+    page.fill('#rem-plan', 'Ma remarque')
+    with sqlite3.connect(BASE) as cx:
+        mid = int(page.url.rstrip('/').split('/')[-1].split('#')[0])
+        cx.execute('DELETE FROM semaine_module WHERE module_id = ? AND lundi = ?', (mid, lundi))
+        cx.execute("INSERT INTO semaine_module (module_id, lundi, remarque_planification, cm_avant_td, td_avant_tp) VALUES (?, ?, 'La sienne', 0, 0)", (mid, lundi))
+    page.locator('#rem-plan').blur()
+    page.wait_for_selector('#b-remarque:not([hidden])')
+    t = page.inner_text('#b-remarque').replace('\u00a0', ' ')
+    assert '« La sienne »' in t and '« Ma remarque »' in t
+    page.click('#b-remarque [data-garder="mienne"]')
+    enregistre(page)
+    page.reload()
+    page.wait_for_selector('input.pm-saisie')
+    page.locator(f'button.pm-rem[data-s="{lundi}"]').click()
+    assert page.input_value('#rem-plan') == 'Ma remarque'

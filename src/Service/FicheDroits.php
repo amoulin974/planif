@@ -8,6 +8,7 @@ use App\Entity\Composante;
 use App\Entity\Departement;
 use App\Entity\EnseignantModule;
 use App\Entity\Formation;
+use App\Entity\Modification;
 use App\Entity\Module;
 use App\Entity\Personne;
 use App\Entity\Pole;
@@ -227,7 +228,11 @@ class FicheDroits
             if (!$this->peutAdmin($acteur, $a)) {
                 throw new \DomainException('Seule une personne qui a la modification sur la composante peut désigner un administrateur.');
             }
+            if (!$admin && 1 >= $this->em->getRepository(Personne::class)->count(['administrateur' => true])) {
+                throw new \DomainException($p->getNomComplet() . ' est la dernière personne à administrer la planif : désignez-en une autre d\'abord.');
+            }
             $p->setAdministrateur($admin);
+            $this->em->persist(new Modification($acteur, 'per-' . $p->getId(), $p->getNomComplet(), 'administrateur', $admin ? 'non' : 'oui', $admin ? 'oui' : 'non'));
         }
         $this->em->flush();
     }

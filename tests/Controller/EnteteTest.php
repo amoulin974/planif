@@ -2,7 +2,16 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\Affectation;
+use App\Entity\AvisDepartement;
+use App\Entity\Departement;
 use App\Entity\EnseignantModule;
+use App\Entity\Formation;
+use App\Entity\Modification;
+use App\Entity\Pole;
+use App\Entity\Promotion;
+use App\Enum\DomaineDroit;
+use App\Service\Enseignants;
 use App\Service\EnregistrementModule;
 use App\Tests\AvecDonneesDeDemo;
 
@@ -41,14 +50,14 @@ class EnteteTest extends AvecDonneesDeDemo
 
     public function testUneVersionDepasseeEstRefuseeEtLEcranRecharge(): void
     {
-        $this->connecter('adurand');
+        $this->connecter('dleroy');
         $e = $this->etat($this->module('Dév web'));
         $p = $this->payload($e);
         $p['identite']['nomUsuel'] = 'Web';
         self::assertSame(200, $this->entete($p)[0]);
 
         // une autre personne envoie une entête préparée sur l'ancienne version
-        $this->connecter('bmartin');
+        $this->connecter('ilambert');
         $p['identite']['nomUsuel'] = 'Développement web';
         [$statut, $r] = $this->entete($p);
         self::assertSame(409, $statut);
@@ -58,7 +67,7 @@ class EnteteTest extends AvecDonneesDeDemo
 
     public function testAjouterUnTypeEtUnEnseignant(): void
     {
-        $this->connecter('adurand');
+        $this->connecter('dleroy');
         $e = $this->etat($this->module('Dév web'));
         $p = $this->payload($e);
         $nouveauType = EnregistrementModule::PROVISOIRE + 1;
@@ -78,7 +87,7 @@ class EnteteTest extends AvecDonneesDeDemo
 
     public function testRemplacerUnEnseignantGardeSesSeances(): void
     {
-        $this->connecter('adurand');
+        $this->connecter('dleroy');
         $e = $this->etat($this->module('Dév web'));
         $martin = $this->idEnseignant($e, 'B. Martin');
         $avant = $this->nombreDeCases($e, $martin);
@@ -96,7 +105,7 @@ class EnteteTest extends AvecDonneesDeDemo
 
     public function testRetirerUnEnseignantSupprimeSesSeances(): void
     {
-        $this->connecter('adurand');
+        $this->connecter('dleroy');
         $e = $this->etat($this->module('Dév web'));
         $petit = $this->idEnseignant($e, 'C. Petit');
         $p = $this->payload($e);
@@ -109,7 +118,7 @@ class EnteteTest extends AvecDonneesDeDemo
 
     public function testNePlusAssurerUnTypeSupprimeSesSeancesDeCeType(): void
     {
-        $this->connecter('adurand');
+        $this->connecter('dleroy');
         $e = $this->etat($this->module('Dév web'));
         $durand = $this->idEnseignant($e, 'A. Durand');
         $cm = $this->idType($e, 'CM', 1.5);
@@ -125,7 +134,7 @@ class EnteteTest extends AvecDonneesDeDemo
 
     public function testRetirerUnTypeSupprimeSesSeancesEtLesListesRestentDesListes(): void
     {
-        $this->connecter('adurand');
+        $this->connecter('dleroy');
         $e = $this->etat($this->module('Dév web'));
         $tp = $this->idType($e, 'TP', 3.0, 'TP dangereux');
         $p = $this->payload($e);
@@ -146,7 +155,7 @@ class EnteteTest extends AvecDonneesDeDemo
 
     public function testRienNEstEnregistreQuandLEnteteEstInvalide(): void
     {
-        $this->connecter('adurand');
+        $this->connecter('dleroy');
         $e = $this->etat($this->module('Dév web'));
         $sansPromotion = $this->payload($e);
         $sansPromotion['promotions'] = [];
@@ -164,7 +173,7 @@ class EnteteTest extends AvecDonneesDeDemo
 
     public function testColonneAPourvoirPuisAttribuee(): void
     {
-        $this->connecter('adurand');
+        $this->connecter('dleroy');
         $e = $this->etat($this->module('Dév web'));
         self::assertSame(0, $this->idEnseignant($e, 'Autonomie'));
         $td = $this->idType($e, 'TD', 1.5);
@@ -194,5 +203,96 @@ class EnteteTest extends AvecDonneesDeDemo
         self::assertSame($leroy, $r['correspondances']['enseignants'][EnseignantModule::A_POURVOIR]);
         self::assertNotContains('À pourvoir', array_column($r['etat']['enseignants'], 'nom'));
         self::assertSame(2.0, (float) $r['etat']['cases']["2026-12-07|$leroy|$td"]['n']);
+    }
+
+    /** L'enseignant choisi dans le module en modifie la grille, pas l'entête ; un droit donné sur le module ouvre l'entête (1.2.8). */
+    public function testLEnseignantDuModuleNeModifiePasLEntete(): void
+    {
+        $this->connecter('adurand');
+        $e = $this->etat($m = $this->module('Dév web'));
+        self::assertNull($e['lecture']);
+        self::assertStringContainsString('droit de modification', $e['lectureEntete']);
+        $p = $this->payload($e);
+        $p['identite']['nomUsuel'] = 'Web';
+        [$statut, $r] = $this->entete($p);
+        self::assertSame(403, $statut);
+        self::assertStringContainsString('Entête en lecture seule', $r['erreur']);
+        $cle = '2026-12-07|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'TD', 1.5);
+        self::assertArrayHasKey($cle, $this->json("/modules/{$m->getId()}/cases", ['cases' => [['cle' => $cle, 'n' => 2, 'v' => $e['cases'][$cle]['v'] ?? 0]]])[1]['ok']);
+
+        $this->em()->persist(new Affectation($this->personne('adurand'), $this->module('Dév web')->getAnnee(), DomaineDroit::Planification, $this->module('Dév web'), true, $this->personne('ilambert'), new \DateTimeImmutable('2026-08-01')));
+        $this->em()->flush();
+        $this->connecter('adurand');
+        self::assertNull($this->etat($this->module('Dév web'))['lectureEntete']);
+        self::assertSame(200, $this->entete($p)[0]);
+    }
+
+    public function testUnePromotionVerrouilleeNeRejointAucunModule(): void
+    {
+        $this->connecter('dleroy');
+        $p = $this->payload($e = $this->etat($this->module('Dév web')));
+        $p['promotions'][] = $this->em()->getRepository(Promotion::class)->findOneBy(['nomCourt' => 'S3 D FA'])->getId();
+        [$statut, $r] = $this->entete($p);
+        self::assertSame(422, $statut);
+        self::assertStringContainsString('verrouillée', $r['erreur']);
+        self::assertSame(array_column($e['promotions'], 'nom'), array_column($this->etat($this->module('Dév web'))['promotions'], 'nom'));
+    }
+
+    /** Une promotion d'un autre département peut rejoindre le module : son département est prévenu, à l'ajout et au retrait (3.4.5). */
+    public function testLAutreDepartementEstPrevenu(): void
+    {
+        $em = $this->em();
+        $gea = $em->getRepository(Formation::class)->findOneBy(['nom' => 'BUT GEA']);
+        $annee = $this->module('Dév web')->getAnnee();
+        $em->persist($x = new Promotion($annee, $gea, 'GEA1', 'BUT GEA S1'));
+        $em->flush();
+        $this->connecter('dleroy');
+        $p = $this->payload($this->etat($this->module('Dév web')));
+        $avant = $p['promotions'];
+        $p['promotions'][] = $x->getId();
+        [$statut, $r] = $this->entete($p);
+        self::assertSame(200, $statut);
+        $p = ['promotions' => $avant] + $this->payload($r['etat']);
+        self::assertSame(200, $this->entete($p)[0]);
+        $avis = $this->em()->getRepository(AvisDepartement::class)->findBy([], ['id' => 'ASC']);
+        self::assertSame([['Département GEA', 'promotion GEA1', 'rattachée'], ['Département GEA', 'promotion GEA1', 'retirée']], array_map(static fn ($a) => [$a->getDepartement()->getNom(), $a->getChamp(), $a->getApres()], $avis));
+        // son responsable les lit dans Enseignants
+        $dept = $this->em()->getRepository(Departement::class)->findOneBy(['nom' => 'Département GEA']);
+        $dept->setResponsable($this->personne('jnoel'));
+        $this->em()->flush();
+        $lus = static::getContainer()->get(Enseignants::class)->etat($this->personne('jnoel'), $this->module('Dév web')->getAnnee())['avis'];
+        self::assertCount(2, $lus);
+        self::assertStringContainsString('Dév web', $lus[0]['personne']);
+    }
+
+    /** Un responsable de pôle ne prend pas un module à un autre pôle, même s'il a un droit sur ce module. */
+    public function testChangerDePoleDemandeLesDeuxPoles(): void
+    {
+        $m = $this->module('Dév web');
+        $this->em()->persist(new Affectation($this->personne('fgarnier'), $m->getAnnee(), DomaineDroit::Planification, $m, true, $this->personne('ilambert'), new \DateTimeImmutable('2026-08-01')));
+        $this->em()->flush();
+        $donnees = $this->em()->getRepository(Pole::class)->findOneBy(['nom' => 'Données'])->getId();
+        $this->connecter('fgarnier');
+        $p = $this->payload($e = $this->etat($this->module('Dév web')));
+        self::assertNotSame($donnees, $e['identite']['pole']);
+        $p['identite']['pole'] = $donnees;
+        self::assertSame(422, $this->entete($p)[0]);
+        self::assertSame($e['identite']['pole'], $this->etat($this->module('Dév web'))['identite']['pole']);
+        $this->connecter('dleroy');
+        self::assertSame(200, $this->entete($p)[0], 'la modification sur la formation vaut pour tous ses pôles');
+    }
+
+    public function testLEnteteVaAuJournal(): void
+    {
+        $this->connecter('dleroy');
+        $p = $this->payload($e = $this->etat($this->module('Dév web')));
+        $petit = $this->idEnseignant($e, 'C. Petit');
+        $p['enseignants'] = array_values(array_filter($p['enseignants'], static fn ($x) => $x['id'] !== $petit));
+        self::assertSame(200, $this->entete($p)[0]);
+        $l = array_column(array_map(static fn (Modification $x) => [$x->getChamp(), $x], $this->em()->getRepository(Modification::class)->findBy(['objet' => "mod-{$this->id}"])), 1, 0);
+        self::assertEqualsCanonicalizing(['entête : enseignants', 'entête : séances'], array_keys($l), 'seulement ce qui a changé');
+        self::assertStringContainsString('C. Petit', $l['entête : enseignants']->getAvant());
+        self::assertStringNotContainsString('C. Petit', $l['entête : enseignants']->getApres());
+        self::assertSame('Damien Leroy', $l['entête : séances']->getAuteur()->getNomComplet());
     }
 }

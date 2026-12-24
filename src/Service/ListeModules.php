@@ -101,6 +101,15 @@ class ListeModules
     }
 
     /**
+     * Raison pour laquelle l'entête ne se modifie pas, ou '' : l'enseignant choisi dans le module n'en modifie que la grille ;
+     * l'entête demande un droit donné sur le module ou au-dessus (1.2.8, décidé le 24/12/2026).
+     */
+    public function lectureEntete(Module $m, Personne $moi): string
+    {
+        return $this->lectureSeule($m, $moi) ?: ($this->droits->modificationDonnee($moi, $m) ? '' : 'elle demande un droit de modification sur le module ou au-dessus ; vous modifiez la grille');
+    }
+
+    /**
      * Valeurs possibles de chaque filtre, pour l'année : sert à construire les listes
      * et à écarter une valeur enregistrée devenue invalide.
      *

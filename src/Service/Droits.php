@@ -9,6 +9,7 @@ use App\Entity\Departement;
 use App\Entity\Formation;
 use App\Entity\Module;
 use App\Entity\Personne;
+use App\Entity\Pole;
 use App\Enum\DomaineDroit;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -91,6 +92,21 @@ class Droits
     public function peutLire(Personne $p, Module $m): bool
     {
         return $p->isAdministrateur() || $m->estEnseignant($p) || $this->couvert($p, $m, false);
+    }
+
+    /** Modification sur un pôle de la formation, ou au-dessus ; $pole vide : au-dessus seulement. */
+    public function surPole(Personne $p, Annee $a, Formation $f, ?Pole $pole): bool
+    {
+        if ($this->surNoeud($p, $a, $f, true)) {
+            return true;
+        }
+        foreach ($pole && !$a->isClose() ? $this->affectations($p, $a) : [] as $x) {
+            if ($x->isModification() && $x->getNoeud() === $pole) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** A-t-elle accès à la planif pour l'année (0.1.2) : un droit, un module où elle enseigne, ou administrateur. */

@@ -86,7 +86,7 @@
     arbre: arbre,
     url: path('personne_droits_enregistrer', {id: personne.id}),
     jeton: csrf_token('droits'),
-}|json_encode|raw }}</script>
+}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
 {% endblock %}
 
 {% block javascripts %}

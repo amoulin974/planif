@@ -1,4 +1,8 @@
 DirectoryIndex index.php
+# pages : EntetesSecurite ; ici, les fichiers servis sans passer par PHP
+<IfModule mod_headers.c>
+    Header setifempty X-Content-Type-Options nosniff
+</IfModule>
 <IfModule mod_rewrite.c>
     RewriteEngine On
     # HTTPS obligatoire, sauf en local (Docker sur localhost)

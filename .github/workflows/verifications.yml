@@ -33,8 +33,8 @@ jobs:
       # base de la production (MariaDB 11.4) ; les tests PHPUnit, eux, utilisent SQLite (.env.test)
       MARIADB_URL: mysql://root:ci@127.0.0.1:3306/planif?serverVersion=11.4.0-MariaDB&charset=utf8mb4
     steps:
-      - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: intl, pdo_mysql, pdo_sqlite, zip
@@ -53,6 +53,8 @@ jobs:
         run: DATABASE_URL="$MARIADB_URL" php bin/console doctrine:schema:validate
       - name: Données de démonstration sur MariaDB
         run: DATABASE_URL="$MARIADB_URL" php bin/console app:donnees-demo --oui
+      - name: Enregistrements simultanés (MariaDB)
+        run: DATABASE_URL="$MARIADB_URL" python3 tests/concurrence.py
       - name: Tests du serveur (PHPUnit)
         run: vendor/bin/phpunit
 
@@ -61,8 +63,8 @@ jobs:
     needs: serveur
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: intl, pdo_sqlite, zip
@@ -70,12 +72,12 @@ jobs:
           tools: composer:v2
       - name: Dépendances PHP
         run: composer install --no-interaction --no-progress --prefer-dist
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
       - name: Playwright et Chromium
         run: |
-          pip install pytest playwright
+          pip install pytest==9.1.1 playwright==1.63.0
           python -m playwright install --with-deps chromium
       - name: Tests de l'écran
         run: python -m pytest tests/e2e -v

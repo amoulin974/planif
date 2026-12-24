@@ -56,14 +56,16 @@ class Enseignants
             $id = $p->getId();
             $dans = array_intersect_key($presences[$id] ?? [], array_flip($vues));
             if ($dans) {
-                // mail, téléphone et identifiant RH : seulement à qui peut ouvrir la fiche
+                // mail et téléphone : à qui peut ouvrir la fiche ; identifiant RH et motif de décharge : au département de rattachement
                 $ouvre = (bool) array_filter($modifiables, static fn (Formation $f) => isset($dans[$f->getId()]));
-                $personnes[] = $this->personne($p, $fiches[$id] ?? null, $ouvre, $this->voitMotif($moi, $a, $formations, $dans, $fiches[$id] ?? null)) + ['f' => $dans]
-                    + ($ouvre ? ['mail' => $p->getCourriel() ?? '', 'tel' => $p->getTelephone() ?? '', 'rh' => $p->getIdentifiantRh() ?? ''] : []);
+                $rh = $this->voitDonneesRh($moi, $a, $formations, $dans, $fiches[$id] ?? null);
+                $personnes[] = $this->personne($p, $fiches[$id] ?? null, $rh) + ['f' => $dans]
+                    + ($ouvre ? ['mail' => $p->getCourriel() ?? '', 'tel' => $p->getTelephone() ?? ''] + ($rh ? ['rh' => $p->getIdentifiantRh() ?? ''] : []) : []);
             }
             foreach ($modifiables as $f) {
                 if (isset($avant[$id][$f->getId()]) && !isset($presences[$id][$f->getId()])) {
-                    $absents[$f->getId()][] = $this->personne($p, $this->completee($fiches[$id] ?? null, $fichesPrec[$id] ?? null), false, true);
+                    $x = $this->completee($fiches[$id] ?? null, $fichesPrec[$id] ?? null);
+                    $absents[$f->getId()][] = $this->personne($p, $x, $this->voitDonneesRh($moi, $a, [$f], [$f->getId() => true], $x));
                 }
             }
         }
@@ -85,31 +87,35 @@ class Enseignants
     }
 
     /** @return array<string, mixed> */
-    private function personne(Personne $p, ?PersonneAnnee $x, bool $ouvre, bool $motif): array
+    private function personne(Personne $p, ?PersonneAnnee $x, bool $rh): array
     {
         return [
-            'id' => $p->getId(), 'ident' => $p->getLoginCas() ?? ($ouvre ? $p->getIdentifiantRh() : null) ?? '', 'login' => $p->getLoginCas() ?? '', 'nom' => $p->getNom(), 'prenom' => $p->getPrenom(),
+            'id' => $p->getId(), 'ident' => $p->getLoginCas() ?? ($rh ? $p->getIdentifiantRh() : null) ?? '', 'login' => $p->getLoginCas() ?? '', 'nom' => $p->getNom(), 'prenom' => $p->getPrenom(),
             'statut' => self::valeur($x, 'statut'), 'dech' => self::valeur($x, 'dech'), 'ratt' => self::valeur($x, 'ratt'), 'hp' => $p->getCodeHyperplanning() ?? '',
-        ] + ($motif ? ['motif' => self::valeur($x, 'motif')] : []);
+        ] + ($rh ? ['motif' => self::valeur($x, 'motif')] : []);
     }
 
     /**
-     * Le motif d'une décharge peut toucher à la vie privée : seulement pour qui a la modification sur une formation de la personne
-     * ou sur son rattachement, même une année close ; les autres voient les heures.
+     * Motif de décharge et identifiant RH : seulement pour qui a la modification sur le département (ou la composante) de rattachement,
+     * même une année close ; les autres voient les heures de décharge (1.4.4, décidé le 24/12/2026).
+     * Sans rattachement géré dans l'outil (extérieur, autre formation, pas encore choisi) : qui a la modification sur une de ses formations.
      *
      * @param list<Formation>   $formations
      * @param array<int, mixed> $dans       par formation
      */
-    private function voitMotif(Personne $moi, Annee $a, array $formations, array $dans, ?PersonneAnnee $x): bool
+    private function voitDonneesRh(Personne $moi, Annee $a, array $formations, array $dans, ?PersonneAnnee $x): bool
     {
+        $peut = fn ($n): bool => $moi->isAdministrateur() || $this->droits->surNoeud($moi, $a, $n, true);
+        if ($n = $x?->getDepartement() ?? $x?->getComposante()) {
+            return $peut($n);
+        }
         foreach ($formations as $f) {
-            if (isset($dans[$f->getId()]) && $this->droits->surNoeud($moi, $a, $f, true)) {
+            if (isset($dans[$f->getId()]) && $peut($f)) {
                 return true;
             }
         }
-        $n = $x?->getDepartement() ?? $x?->getComposante();
 
-        return $n && $this->droits->surNoeud($moi, $a, $n, true);
+        return false;
     }
 
     /** Un avis, sans le motif de la décharge pour qui n'a pas la modification sur le département. @return array<string, mixed> */
@@ -118,14 +124,15 @@ class Enseignants
         $valeurs = [$x->getAvant() ?? '', $x->getApres() ?? ''];
         if (!$this->droits->surNoeud($moi, $a, $x->getDepartement(), true)) {
             $valeurs = array_map(static fn (string $v) => match ($x->getChamp()) {
-                self::CHAMPS['motif'] => '' === $v ? '' : 'non affiché',
+                self::CHAMPS['motif'], 'identifiant RH' => '' === $v ? '' : 'non affiché',
                 self::CHAMPS['dech'] => (string) preg_replace('/ h,.*$/su', ' h', $v),
                 default => $v,
             }, $valeurs);
         }
 
         return [
-            'id' => $x->getId(), 'departement' => $x->getDepartement()->getNom(), 'personne' => $x->getPersonne()->getNomComplet(), 'champ' => $x->getChamp(),
+            'id' => $x->getId(), 'departement' => $x->getDepartement()->getNom(),
+            'personne' => $x->getPersonne()?->getNomComplet() ?? 'Module ' . trim($x->getModule()?->getCode() . ' ' . $x->getModule()?->getNomUsuel()), 'champ' => $x->getChamp(),
             'avant' => $valeurs[0], 'apres' => $valeurs[1], 'auteur' => $x->getAuteur()?->getNomComplet() ?? '', 'date' => $x->getDate()->format('d/m/Y'),
         ];
     }
@@ -288,6 +295,9 @@ class Enseignants
             return [];
         }
         $x = $this->em->getRepository(PersonneAnnee::class)->findOneBy(['personne' => $p, 'annee' => $a]);
+        $rh = $this->voitDonneesRh($moi, $a, [$f], [$f->getId() => true], $x);
+        $this->exiger($rh || 'motif' !== $champ, 'Le motif d\'une décharge n\'est visible et modifiable que par le département de rattachement.');
+        $this->exiger($rh || 'ratt' !== $champ || !$x?->getMotifDecharge(), 'Cette personne a une décharge dont le motif n\'est connu que de son département : demandez-lui de changer le rattachement.', 422);
         if ('dech' === $champ) {
             [$avant, $valeur] = [self::nombre($avant), self::nombre($valeur)];
         }
@@ -469,6 +479,7 @@ class Enseignants
         }
         $this->em->persist(new Intervention($p, $f, $a));
         $this->noter($moi, $p, 'formations', null, $f->getNom(), $a);
+        $this->prevenir($moi, $f, $a, $p, [$this->em->getRepository(PersonneAnnee::class)->findOneBy(['personne' => $p, 'annee' => $a])?->getDepartement()], 'formations', '', $f->getNom());
         $prec = $this->precedente($a);
         $source = $prec ? $this->em->getRepository(PersonneAnnee::class)->findOneBy(['personne' => $p, 'annee' => $prec]) : null;
         if ($source) {
@@ -572,7 +583,12 @@ class Enseignants
     /** Fiche (1.4.4), pour toutes les années : seuls les champs changés sont comparés et enregistrés. @param array<string, string> $v */
     public function modifierFiche(Personne $moi, Annee $a, string $formation, string $personne, array $v): void
     {
-        $p = $this->personneDe($this->formationModifiable($moi, $a, $formation), $a, $personne);
+        $f = $this->formationModifiable($moi, $a, $formation);
+        $p = $this->personneDe($f, $a, $personne);
+        $x = $this->em->getRepository(PersonneAnnee::class)->findOneBy(['personne' => $p, 'annee' => $a]);
+        if (!$this->voitDonneesRh($moi, $a, [$f], [$f->getId() => true], $x)) {
+            unset($v['rh'], $v['avant_rh']); // l'écran ne le montre pas : il reste comme il est
+        }
         $actuels = ['nom' => $p->getNom(), 'prenom' => $p->getPrenom(), 'login' => $p->getLoginCas() ?? '', 'rh' => $p->getIdentifiantRh() ?? '', 'mail' => $p->getCourriel() ?? '', 'tel' => $p->getTelephone() ?? ''];
         $v = array_intersect_key(array_map('trim', $v), $actuels + array_flip(array_map(static fn ($k) => "avant_$k", array_keys($actuels))));
         $change = array_filter($actuels, static fn (string $x, string $k) => isset($v[$k]) && $v[$k] !== $x, \ARRAY_FILTER_USE_BOTH);
@@ -597,6 +613,8 @@ class Enseignants
         }
         foreach ($change as $k => $actuel) {
             $this->noter($moi, $p, $k, $actuel, $apres[$k]);
+            $lib = ['nom' => 'nom', 'prenom' => 'prénom', 'login' => 'identifiant CAS', 'rh' => 'identifiant RH', 'mail' => 'mail', 'tel' => 'téléphone'][$k];
+            $this->prevenir($moi, $f, $a, $p, [$x?->getDepartement()], $lib, $actuel, $apres[$k]);
         }
         $this->ecrire();
     }

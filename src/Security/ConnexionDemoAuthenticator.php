@@ -29,6 +29,7 @@ class ConnexionDemoAuthenticator extends AbstractAuthenticator implements Authen
         private readonly EntityManagerInterface $em,
         #[Autowire('%env(bool:APP_DEMO)%')]
         private readonly bool $demo,
+        private readonly TraceConnexions $trace,
     ) {
     }
 
@@ -53,6 +54,7 @@ class ConnexionDemoAuthenticator extends AbstractAuthenticator implements Authen
         if ($p instanceof Personne) {
             $p->setDerniereConnexion(new \DateTimeImmutable());
             $this->em->flush();
+            $this->trace->noter($p->getUserIdentifier(), 'démonstration', true, $p);
         }
 
         return new RedirectResponse($this->urls->generate('accueil'));

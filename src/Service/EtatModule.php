@@ -61,6 +61,7 @@ class EtatModule
             'versionEntete' => $m->getVersionEntete(),
             'lecture' => $lecture ?: null,
             'lectureAide' => $lecture ? $this->aQuiSAdresser($lecture, $m) : null,
+            'lectureEntete' => $lecture ? null : ($this->liste->lectureEntete($m, $moi) ?: null),
             'autreAnnee' => $travail && $travail !== $m->getAnnee() ? $m->getAnnee()->getCode() : null,
             'identite' => [
                 'code' => $m->getCode(),
