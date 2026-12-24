@@ -70,10 +70,10 @@ final class MenuPrincipal
         return $this->router->generate($this->estResponsable($p) && $this->existe('tableau_de_bord') ? 'tableau_de_bord' : 'modules');
     }
 
-    /** Lien de la pastille d'année : « Changer d'année », pour qui peut la changer, quand l'écran existe. */
+    /** Lien de la pastille d'année : « Changer d'année », ouvert à tous (11.1.3), quand l'écran existe ; l'écran ne propose que les années où la personne a accès. */
     public function changerAnnee(Personne $p): ?string
     {
-        return $this->estResponsable($p) && $this->existe('annee') ? $this->router->generate('annee') : null;
+        return $this->existe('annee') ? $this->router->generate('annee') : null;
     }
 
     public function aide(): ?string

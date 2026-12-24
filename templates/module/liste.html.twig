@@ -2,7 +2,7 @@
 
 {% block title %}Modules {{ annee.code }} — La planif{% endblock %}
 
-{% block stylesheets %}<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">{% endblock %}
+{% block stylesheets %}<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}"><link rel="stylesheet" href="{{ asset('css/creer-modules.css') }}">{% endblock %}
 
 {% block body %}
 <main class="page lm" id="lm">
@@ -10,12 +10,14 @@
         <p class="message attention" role="status">⚠ Filtres enregistrés qui ne s'appliquent plus cette année, retirés&nbsp;: {{ ecartees|join(', ') }}.</p>
     {% endif %}
 
+    {% for message in app.flashes('succes') %}<p class="message info" role="status">✓ {{ message }}</p>{% endfor %}
     <header class="lm-tete">
         <h1>Modules <span class="discret">{{ annee.code }}</span></h1>
         <div class="lm-bascule" role="radiogroup" aria-label="Modules affichés">
             <button type="button" role="radio" id="f-tous" aria-checked="true">Tous les modules</button>
             <button type="button" role="radio" id="f-mes" aria-checked="false">Mes modules</button>
         </div>
+        {% if creer %}<a class="bouton lm-creer" href="{{ path('modules_creer') }}">Créer des modules</a>{% endif %}
     </header>
 
     <form class="lm-filtres" id="filtres" role="search" aria-label="Filtrer les modules" autocomplete="off">

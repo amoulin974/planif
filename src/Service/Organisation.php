@@ -9,7 +9,7 @@ use App\Entity\Formation;
 use App\Entity\Modification;
 use App\Entity\Module;
 use App\Entity\Personne;
-use App\Entity\Promotion;
+use App\Enum\EtatAnnee;
 use App\Enum\TypeFormation;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,7 +25,7 @@ class Organisation
     private const TAILLES = ['nom' => 80, 'codeDiplome' => 20, 'codeHyperplanning' => 30];
     private const LIBELLES = ['nom' => 'Le nom', 'codeDiplome' => 'Le code diplôme', 'codeHyperplanning' => 'Le code Hyperplanning'];
 
-    public function __construct(private readonly EntityManagerInterface $em, private readonly Droits $droits)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly Droits $droits, private readonly Promotions $promotions)
     {
     }
 
@@ -35,31 +35,22 @@ class Organisation
     public function etat(Personne $moi, Annee $a): array
     {
         $formations = array_values(array_filter($this->em->getRepository(Formation::class)->findBy([], ['nom' => 'ASC']), fn (Formation $f) => $this->visible($moi, $a, $f)));
-        $modules = [];
-        foreach ($this->em->createQuery('SELECT p.id AS id, COUNT(m.id) AS n FROM App\Entity\Module m JOIN m.promotions p WHERE m.annee = :a GROUP BY p.id')->setParameter('a', $a)->getArrayResult() as $l) {
-            $modules[$l['id']] = (int) $l['n'];
-        }
-        $promos = [];
-        foreach ($this->em->getRepository(Promotion::class)->findBy(['annee' => $a], ['nomCourt' => 'ASC']) as $p) {
-            $promos[$p->getFormation()->getId()][] = [
-                'nom' => $p->getNomCourt(), 'libelle' => $p->getLibelle(), 'parcours' => $p->getParcours(), 'effectif' => $p->getEffectif(),
-                'hp' => $p->getCodeHyperplanning() ?? '', 'modules' => $modules[$p->getId()] ?? 0, 'etat' => $p->getEtat()->value,
-            ];
-        }
+        $promos = $this->promotions->parFormation($moi, $a, $formations);
         $composantes = $this->em->getRepository(Composante::class)->findBy([], ['nom' => 'ASC']);
         $departements = $this->em->getRepository(Departement::class)->findBy([], ['nom' => 'ASC']);
 
         return [
             'annee' => $a->getCode(),
-            'admin' => $moi->isAdministrateur(),
+            'close' => $a->isClose(),
+            'admin' => $moi->isAdministrateur() && !$a->isClose(),
             'types' => array_column(TypeFormation::cases(), 'value'),
             'composantes' => array_values(array_map(fn (Composante $c) => [
-                'cle' => FicheDroits::cle($c), 'nom' => $c->getNom(), 'archive' => $c->isArchive(),
-                'modif' => $moi->isAdministrateur(),
+                'cle' => FicheDroits::cle($c), 'nom' => $c->getNom(), 'archive' => $c->isArchive(), 'personnes' => $this->personnesDe($c),
+                'modif' => $moi->isAdministrateur() && !$a->isClose(),
                 'creer' => $this->droits->surNoeud($moi, $a, $c, true),
             ], array_filter($composantes, fn (Composante $c) => $this->droits->surNoeud($moi, $a, $c, false)))),
             'departements' => array_values(array_map(fn (Departement $d) => [
-                'cle' => FicheDroits::cle($d), 'cmp' => FicheDroits::cle($d->getComposante()), 'nom' => $d->getNom(), 'archive' => $d->isArchive(),
+                'cle' => FicheDroits::cle($d), 'cmp' => FicheDroits::cle($d->getComposante()), 'nom' => $d->getNom(), 'archive' => $d->isArchive(), 'personnes' => $this->personnesDe($d),
                 'modif' => $this->droits->surNoeud($moi, $a, $d->getComposante(), true),
                 'creer' => $this->droits->surNoeud($moi, $a, $d, true),
             ], array_filter($departements, fn (Departement $d) => $this->droits->surNoeud($moi, $a, $d, false)))),
@@ -72,8 +63,7 @@ class Organisation
                     'lieu' => FicheDroits::cle($lieu), 'lieuNom' => $lieu->getNom(),
                     'modif' => $this->droits->surNoeud($moi, $a, $f, true),
                     'rattacher' => $this->droits->surNoeud($moi, $a, $lieu, true),
-                    'promotions' => $promos[$f->getId()] ?? [],
-                ];
+                ] + $promos[$f->getId()]; // semestres, maquettes choisies et promotions (UC-15)
             }, $formations),
             // où l'on peut rattacher une formation : composantes et départements non archivés, en modification
             'lieux' => array_values(array_map(
@@ -83,7 +73,8 @@ class Organisation
         ];
     }
 
-    private function visible(Personne $p, Annee $a, Formation $f): bool
+    /** Un droit sur la formation, ou un module qu'on y voit. */
+    public function visible(Personne $p, Annee $a, Formation $f): bool
     {
         if ($this->droits->surNoeud($p, $a, $f, false)) {
             return true;
@@ -102,6 +93,7 @@ class Organisation
     /** Un champ d'une composante, d'un département ou d'une formation. Rend un message à afficher, ou ''. */
     public function modifier(Personne $moi, Annee $a, string $cle, string $champ, string $avant, string $valeur): string
     {
+        $this->ouverte($a);
         $n = $this->noeud($cle);
         $valeur = trim($valeur);
         if ('lieu' === $champ && $n instanceof Formation) {
@@ -165,6 +157,7 @@ class Organisation
     /** @param array<string, string> $v rend la clé du nœud créé */
     public function creer(Personne $moi, Annee $a, string $genre, array $v): string
     {
+        $this->ouverte($a);
         $v = array_map('trim', $v);
         $nom = $v['nom'] ?? '';
         $this->verifierTexte('nom', $nom);
@@ -202,6 +195,7 @@ class Organisation
     /** Archiver ou désarchiver une composante ou un département (1.1.6) ; jamais de suppression. */
     public function archiver(Personne $moi, Annee $a, string $cle, bool $archive): string
     {
+        $this->ouverte($a);
         $n = $this->noeud($cle);
         $this->exiger(!$n instanceof Formation, 'Une formation ne s\'archive pas encore.', 400);
         $this->exiger($archive ? $this->peutRenommer($moi, $a, $n) : $moi->isAdministrateur(), $archive ? 'Vous ne pouvez pas archiver ' . FicheDroits::nom($n) . '.' : 'Seul un administrateur peut désarchiver.');
@@ -223,17 +217,27 @@ class Organisation
 
     // ---------- vérifications ----------
 
-    /** Départements et formations encore rattachés. Les personnes s'y ajouteront avec leur rattachement (1.4.5). @return list<string> */
+    /** Départements et formations encore rattachés, et personnes rattachées pour une année non close (1.4.5). @return list<string> */
     private function rattaches(Composante|Departement $n): array
     {
         if ($n instanceof Departement) {
-            return array_map(static fn (Formation $f) => $f->getNom(), $this->em->getRepository(Formation::class)->findBy(['departement' => $n], ['nom' => 'ASC']));
+            return [...array_map(static fn (Formation $f) => $f->getNom(), $this->em->getRepository(Formation::class)->findBy(['departement' => $n], ['nom' => 'ASC'])), ...$this->personnesDe($n)];
         }
 
         return [
             ...array_map(static fn (Departement $d) => $d->getNom(), $this->em->getRepository(Departement::class)->findBy(['composante' => $n, 'archive' => false], ['nom' => 'ASC'])),
             ...array_map(static fn (Formation $f) => $f->getNom(), $this->em->getRepository(Formation::class)->findBy(['composante' => $n], ['nom' => 'ASC'])),
+            ...$this->personnesDe($n),
         ];
+    }
+
+    /** « 3 personnes en 2026-2027 » par année non close ; à la composante, celles qui n'ont pas de département. @return list<string> */
+    private function personnesDe(Composante|Departement $n): array
+    {
+        $l = $this->em->createQuery('SELECT a.code AS code, COUNT(x.id) AS n FROM App\Entity\PersonneAnnee x JOIN x.annee a WHERE a.etat != :close AND ' . ($n instanceof Departement ? 'x.departement = :n' : 'x.composante = :n AND x.departement IS NULL') . ' GROUP BY a.code ORDER BY a.code')
+            ->setParameters(['n' => $n, 'close' => EtatAnnee::Close->value])->getArrayResult();
+
+        return array_map(static fn (array $x) => $x['n'] . ($x['n'] > 1 ? ' personnes en ' : ' personne en ') . $x['code'], $l);
     }
 
     /** Une composante : l'administrateur ; un département : qui a la modification sur sa composante (UC-14). */
@@ -257,6 +261,12 @@ class Organisation
         $classe = ['cmp' => Composante::class, 'dep' => Departement::class, 'for' => Formation::class][$genre] ?? null;
 
         return ($classe && ctype_digit($id) ? $this->em->find($classe, (int) $id) : null) ?? throw new Refus('Élément introuvable : rechargez la page.', 404);
+    }
+
+    /** Année close : tout est en lecture seule (T2), même pour l'administrateur. */
+    private function ouverte(Annee $a): void
+    {
+        $this->exiger(!$a->isClose(), 'Année ' . $a->getCode() . ' close : lecture seule. Travaillez sur une autre année pour modifier.');
     }
 
     private function exiger(bool $vrai, string $sinon, int $statut = 403): void

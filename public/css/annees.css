@@ -1,0 +1,3 @@
+/* Années et calendrier : complète iteration3.css. */
+.i3 .pm-principal:disabled { background: var(--pl-fond-lecture-seule); border-color: var(--pl-trait-bloc); color: var(--pl-texte-lecture-seule); cursor: not-allowed; }
+.i3 .en-detail select { margin: 0 var(--pl-espace-1); }

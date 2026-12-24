@@ -203,7 +203,7 @@
         let r;
         try {
             const rep = await fetch(D.url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Jeton': D.jeton},
-                body: JSON.stringify({lecture: retenus(cour.lecture, 'lecture').map((n) => n.cle), modif: retenus(cour.modif, 'modif').map((n) => n.cle), admin: cour.admin})});
+                body: JSON.stringify({lecture: retenus(cour.lecture, 'lecture').map((n) => n.cle), modif: retenus(cour.modif, 'modif').map((n) => n.cle), admin: cour.admin, annee: ETAT.annee})});
             r = await rep.json().catch(() => ({erreur: `Réponse inattendue du serveur (${rep.status}).`}));
         } catch (e) {
             r = {erreur: 'Serveur injoignable : vos changements sont gardés ici, réessayez.'};

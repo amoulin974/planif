@@ -30,12 +30,12 @@ class EnregistrementModule
     /** Identifiants provisoires donnés par le navigateur aux types et enseignants qu'il crée */
     public const PROVISOIRE = 1000000;
 
-    public function __construct(private readonly EntityManagerInterface $em, private readonly EtatModule $etat)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly EtatModule $etat, private readonly Enseignants $enseignants)
     {
     }
 
     /**
-     * Semaines du module : lundi et état (cours, grisee : une promotion n'a pas cours, vacances : aucune n'a cours).
+     * Semaines du module, par la date de leur lundi : lundi et état (cours, grisee : une promotion n'a pas cours, vacances : aucune n'a cours).
      *
      * @return array<string, array{lundi: \DateTimeImmutable, etat: string}>
      */
@@ -45,7 +45,7 @@ class EnregistrementModule
         foreach ($m->getPromotions() as $p) {
             foreach ($p->getSemaines() as $s) {
                 /** @var SemainePromotion $s */
-                $num = $s->getNumero();
+                $num = $s->getCle();
                 $r[$num]['lundi'] = $s->getLundi();
                 $r[$num]['cours'][] = $s->aCours();
             }
@@ -76,7 +76,7 @@ class EnregistrementModule
     }
 
     /**
-     * @param list<array<string, mixed>> $cases [{cle: « S39|12|4 », n, salle, eval, grp, v}]
+     * @param list<array<string, mixed>> $cases [{cle: « 2026-09-21|12|4 », n, salle, eval, grp, v}]
      *
      * @return array{ok: array<string, int>, conflits: array<string, array<string, mixed>>, refus: array<string, string>}
      */
@@ -90,7 +90,7 @@ class EnregistrementModule
         $r = ['ok' => [], 'conflits' => [], 'refus' => []];
         foreach (\array_slice($cases, 0, 2000) as $x) {
             $cle = (string) ($x['cle'] ?? '');
-            if (!preg_match('/^(S\d{1,2})\|(-1|\d+)\|(\d+)$/', $cle, $p)) { // -1 : colonne « À pourvoir »
+            if (!preg_match('/^(\d{4}-\d\d-\d\d)\|(-1|\d+)\|(\d+)$/', $cle, $p)) { // -1 : colonne « À pourvoir »
                 $r['refus'][$cle] = 'case inconnue';
                 continue;
             }
@@ -146,11 +146,11 @@ class EnregistrementModule
         return $r;
     }
 
-    /** @param list<array<string, mixed>> $semaines [{s: « S39 », plan, peda, cmtd, tdtp}] */
+    /** @param list<array<string, mixed>> $semaines [{s: « 2026-09-21 », plan, peda, cmtd, tdtp}] */
     public function enregistrerSemaines(Module $m, array $semaines): void
     {
         $cal = $this->semaines($m);
-        foreach (\array_slice($semaines, 0, 60) as $x) {
+        foreach (\array_slice($semaines, 0, 120) as $x) {
             $sem = $cal[(string) ($x['s'] ?? '')] ?? null;
             if (!$sem) {
                 continue;
@@ -296,6 +296,8 @@ class EnregistrementModule
             }
             if ($pers) {
                 $dejaPersonnes[$pers->getId()] = true;
+                // une personne extérieure à la formation y est ajoutée pour l'année (3.4.4)
+                $this->enseignants->rendreDisponible($moi, $pers, $m->getFormationPorteuse(), $m->getAnnee());
             }
             $e = $eid < self::PROVISOIRE ? $this->enseignant($m, $eid) : null;
             if (!$e) {

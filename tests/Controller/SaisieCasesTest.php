@@ -20,7 +20,7 @@ class SaisieCasesTest extends AvecDonneesDeDemo
         $this->connecter('adurand');
         $m = $this->module('Dév web');
         $e = $this->etat($m);
-        $cle = 'S50|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
+        $cle = '2026-12-07|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
         self::assertArrayNotHasKey($cle, $e['cases']);
 
         $r = $this->cases('Dév web', [['cle' => $cle, 'n' => 2, 'v' => 0]]);
@@ -36,7 +36,7 @@ class SaisieCasesTest extends AvecDonneesDeDemo
     {
         $this->connecter('adurand');
         $e = $this->etat($this->module('Dév web'));
-        $cle = 'S50|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'TD', 1.5);
+        $cle = '2026-12-07|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'TD', 1.5);
         $this->cases('Dév web', [['cle' => $cle, 'n' => 2, 'v' => 0]]);
 
         // une deuxième personne, qui n'a pas encore vu cette saisie, enregistre 4 sur la même case
@@ -56,7 +56,7 @@ class SaisieCasesTest extends AvecDonneesDeDemo
     {
         $this->connecter('adurand');
         $e = $this->etat($this->module('Dév web'));
-        $cle = 'S50|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
+        $cle = '2026-12-07|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
         $this->cases('Dév web', [['cle' => $cle, 'n' => 3, 'v' => 0]]);
         self::assertSame([$cle => 2], $this->cases('Dév web', [['cle' => $cle, 'n' => 0, 'v' => 1]])['ok']);
         // qui croit la case jamais saisie (version 0) ne l'écrase pas
@@ -68,7 +68,7 @@ class SaisieCasesTest extends AvecDonneesDeDemo
         // SQL : S3 A FI et S3 A FA, qui est en entreprise en S41 et S42
         $this->connecter('fgarnier');
         $e = $this->etat($this->module('SQL'));
-        $cle = 'S41|' . $this->idEnseignant($e, 'F. Garnier') . '|' . $this->idType($e, 'TD', 1.5);
+        $cle = '2026-10-05|' . $this->idEnseignant($e, 'F. Garnier') . '|' . $this->idType($e, 'TD', 1.5);
         $r = $this->cases('SQL', [['cle' => $cle, 'n' => 1, 'v' => 0]]);
         self::assertStringContainsString('semaine sans cours', $r['refus'][$cle]);
         // vider reste permis, pour « Déplacer vers… »
@@ -82,17 +82,17 @@ class SaisieCasesTest extends AvecDonneesDeDemo
         $durand = $this->idEnseignant($e, 'A. Durand');
         $autreModule = $this->idType($this->etat($this->module('SQL')), 'TD', 1.5);
         $r = $this->cases('Dév web', [
-            ['cle' => "S50|$durand|" . $this->idType($e, 'TP', 3.0, 'TP dangereux'), 'n' => 1, 'v' => 0],
-            ['cle' => "S50|$durand|" . $this->idType($e, 'CM', 1.5), 'n' => 150, 'v' => 0],
-            ['cle' => "S50|$durand|" . $this->idType($e, 'TD', 1.5), 'n' => -1, 'v' => 0],
-            ['cle' => "S50|$durand|$autreModule", 'n' => 1, 'v' => 0],
+            ['cle' => "2026-12-07|$durand|" . $this->idType($e, 'TP', 3.0, 'TP dangereux'), 'n' => 1, 'v' => 0],
+            ['cle' => "2026-12-07|$durand|" . $this->idType($e, 'CM', 1.5), 'n' => 150, 'v' => 0],
+            ['cle' => "2026-12-07|$durand|" . $this->idType($e, 'TD', 1.5), 'n' => -1, 'v' => 0],
+            ['cle' => "2026-12-07|$durand|$autreModule", 'n' => 1, 'v' => 0],
             ['cle' => "S99|$durand|" . $this->idType($e, 'CM', 1.5), 'n' => 1, 'v' => 0],
             ['cle' => 'nimporte', 'n' => 1, 'v' => 0],
         ]);
         self::assertSame([], $r['ok']);
         self::assertCount(6, $r['refus']);
-        self::assertStringContainsString("n'assure pas", $r['refus']["S50|$durand|" . $this->idType($e, 'TP', 3.0, 'TP dangereux')]);
-        self::assertStringContainsString('invalide', $r['refus']["S50|$durand|" . $this->idType($e, 'CM', 1.5)]);
+        self::assertStringContainsString("n'assure pas", $r['refus']["2026-12-07|$durand|" . $this->idType($e, 'TP', 3.0, 'TP dangereux')]);
+        self::assertStringContainsString('invalide', $r['refus']["2026-12-07|$durand|" . $this->idType($e, 'CM', 1.5)]);
     }
 
     public function testSalleEvaluationEtGroupes(): void
@@ -100,7 +100,7 @@ class SaisieCasesTest extends AvecDonneesDeDemo
         $this->connecter('bmartin');
         $e = $this->etat($this->module('Dév web'));
         $tp = $this->idType($e, 'TP', 3.0, 'TP dangereux');
-        $cle = 'S50|' . $this->idEnseignant($e, 'B. Martin') . "|$tp";
+        $cle = '2026-12-07|' . $this->idEnseignant($e, 'B. Martin') . "|$tp";
         $r = $this->cases('Dév web', [['cle' => $cle, 'n' => 2, 'v' => 0, 'salle' => 'TP double', 'eval' => true, 'grp' => ['0:S3A-TP1a', '1:S3A-TP1b']]]);
         self::assertArrayHasKey($cle, $r['ok']);
         $c = $this->etat($this->module('Dév web'))['cases'][$cle];
@@ -115,8 +115,8 @@ class SaisieCasesTest extends AvecDonneesDeDemo
     {
         $this->connecter('adurand');
         $m = $this->module('Dév web');
-        [$statut] = $this->json("/modules/{$m->getId()}/semaines", ['semaines' => [['s' => 'S50', 'plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => false]]]);
+        [$statut] = $this->json("/modules/{$m->getId()}/semaines", ['semaines' => [['s' => '2026-12-07', 'plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => false]]]);
         self::assertSame(200, $statut);
-        self::assertSame(['plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => false], $this->etat($m)['remarques']['S50']);
+        self::assertSame(['plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => false], $this->etat($m)['remarques']['2026-12-07']);
     }
 }

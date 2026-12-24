@@ -86,10 +86,10 @@ def ouvrir(serveur, navigateur):
 
 
 def cle(page, semaine, enseignant, type_):
-    """Clé d'une case d'après son libellé accessible (« S49 · A. Durand · TD 1,5 h »)."""
+    """Clé d'une case (« 2026-11-30|3|7 », semaine repérée par son lundi) d'après son libellé accessible (« S49 · A. Durand · TD 1,5 h »)."""
     return page.evaluate(
         """([s, e, t]) => [...document.querySelectorAll('input.pm-saisie')]
-            .find((i) => i.dataset.cle.startsWith(s + '|') && i.getAttribute('aria-label').includes(e) && i.getAttribute('aria-label').includes(t)).dataset.cle""",
+            .find((i) => i.getAttribute('aria-label').startsWith(s + ',') && i.getAttribute('aria-label').includes(e) && i.getAttribute('aria-label').includes(t)).dataset.cle""",
         [semaine, enseignant, type_])
 
 

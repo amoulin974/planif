@@ -1,0 +1,8 @@
+{% extends 'annee/_page.html.twig' %}
+
+{# Administration › Calendrier (UC-16 ; 1.2.5, 1.3.2, 1.3.5) #}
+{% block title %}Calendrier {{ etat.annee.lib }} — La planif{% endblock %}
+{% block titre %}Calendrier <span class="lm-annee">{{ etat.annee.lib }}</span>{% endblock %}
+{% block urls %}annee calendrier_volume calendrier_commentaire calendrier_ferie calendrier_ferie_ajouter calendrier_ferie_retirer{% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/commun.js') }}"></script><script src="{{ asset('js/dates.js') }}"></script><script src="{{ asset('js/calendrier.js') }}"></script>{% endblock %}

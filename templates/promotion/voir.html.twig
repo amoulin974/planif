@@ -1,0 +1,94 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ etat.libelle }} — La planif{% endblock %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/promotion.css') }}">
+{% endblock %}
+
+{% block body %}
+{# Page d'une promotion (UC-15 ; 1.2.2 à 1.2.5, 1.2.8), reprise du wireframe /wireframes/promotion de l'analyse :
+   identité, découpages en groupes et identifiants Hyperplanning, calendrier, modules. Le contenu est dessiné par promotion.js. #}
+<main class="pm pp" id="pp">
+    <p class="fil"><a href="{{ path('promotions') }}">Promotions</a> › <a href="{{ path('formations', {sel: etat.semestre ? 'sem-' ~ promotion.formation.id ~ '-' ~ etat.semestre : 'for-' ~ promotion.formation.id}) }}">{{ etat.formation }}{{ etat.semestre ? ', semestre ' ~ etat.semestre }}</a> › <span id="fil-nom">{{ etat.libelle }}</span></p>
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+    <header class="pm-barre pp-barre">
+        <div class="pm-barre-l1">
+            <h1 id="titre" tabindex="-1">{{ etat.libelle }}</h1>
+            <span class="pm-badge" title="Formation de la promotion">{{ etat.formation }}</span>
+            {% if etat.maquette %}<span class="pm-badge" title="Maquette que suivent ses étudiants{{ etat.exception ? ', par exception' }}">Maquette {{ etat.maquette }}{{ etat.exception ? ' (exception)' }}</span>{% endif %}
+            <span class="pm-etat" id="etat" role="status"></span>
+            <span id="etat-promo"></span>
+            <label class="pp-etat-choix" id="etat-l">État <select id="etat-choix"><option value="ouverte">Ouverte</option><option value="fermée">Fermée</option></select></label>
+        </div>
+        <div class="pm-barre-l2">
+            <span class="pm-libelle">Promotion {{ etat.annee }}</span>
+            <span class="pm-discret" id="resume"></span>
+            <span class="pm-compteurs" id="compteurs"></span>
+        </div>
+    </header>
+    <p class="pm-sr" id="annonce" role="status"></p>
+
+    <div class="pp-onglets" role="tablist" aria-label="Rubriques de la promotion">
+        <button type="button" role="tab" id="o-identite" aria-controls="p-identite" aria-selected="false" tabindex="-1">Identité</button>
+        <button type="button" role="tab" id="o-groupes" aria-controls="p-groupes" aria-selected="true">Groupes</button>
+        <button type="button" role="tab" id="o-calendrier" aria-controls="p-calendrier" aria-selected="false" tabindex="-1">Calendrier</button>
+        <button type="button" role="tab" id="o-modules" aria-controls="p-modules" aria-selected="false" tabindex="-1">Modules <span class="pp-nb" id="nb-modules"></span></button>
+    </div>
+
+    <section class="pp-panneau" role="tabpanel" id="p-identite" aria-labelledby="o-identite" hidden>
+        <dl class="pm-dl">
+            <dt>Semestre</dt><dd>{{ etat.semestre ? 'S' ~ etat.semestre : '—' }}</dd>
+            <dt>Parcours</dt><dd>{{ etat.parcours ?: 'commun à tous les parcours' }}</dd>
+            <dt>Modalité</dt><dd>{{ etat.modalite ?: '—' }}</dd>
+            <dt>Maquette suivie</dt><dd>{{ etat.maquette ?: '—' }}{{ etat.etape ? ', étape ' ~ etat.etape }} <span class="pm-discret">{{ etat.exception ? 'par exception, différente de celle du semestre' : 'choisie pour le semestre, dans la formation' }}</span></dd>
+            <dt><label for="i-libelle">Libellé</label></dt><dd><input id="i-libelle" data-i="libelle" type="text" maxlength="80" size="44"></dd>
+            <dt><label for="i-court">Nom court</label></dt><dd><input id="i-court" data-i="nomCourt" type="text" maxlength="30" size="18"> <span class="pm-discret">dans la liste et l'écran des modules&nbsp;; unique dans l'année</span></dd>
+            <dt><label for="i-eff">Effectif</label></dt><dd><input id="i-eff" data-i="effectif" type="text" inputmode="numeric" maxlength="5" class="pp-eff"></dd>
+            <dt><label for="i-hp">Code Hyperplanning</label></dt><dd><input id="i-hp" data-i="codeHyperplanning" type="text" maxlength="30" size="14"></dd>
+            <dt><label for="i-volume">Volume horaire maximal</label></dt><dd><input id="i-volume" data-i="volume" type="text" inputmode="decimal" maxlength="5" class="pp-eff"> h par semaine <span class="pm-discret" id="volume-de"></span></dd>
+        </dl>
+        <div class="pp-err" id="i-err" role="alert" hidden></div>
+    </section>
+
+    <section class="pp-panneau" role="tabpanel" id="p-groupes" aria-labelledby="o-groupes">
+        <div class="pp-intro">
+            <p>Un <strong>découpage</strong> divise la promotion en groupes pour une nature de séance. Dans chaque module, chaque type de séance choisit un découpage&nbsp;: le nombre de groupes en découle. Chaque groupe reçoit un ou plusieurs <strong>identifiants de groupe Hyperplanning</strong>, vers lesquels partent ses séances à l'export.</p>
+            <div class="pm-alertes pp-alertes" id="alertes" hidden></div>
+        </div>
+        <div id="decoupages" class="pp-decoupages"></div>
+        <form class="pp-nouveau pm-edit" id="nouveau" autocomplete="off" novalidate>
+            <strong>Nouveau découpage</strong>
+            <label>Nom <input type="text" name="nom" placeholder="TP dangereux" size="18" maxlength="40"></label>
+            <label>Nature <select name="nature"><option>CM</option><option>TD</option><option selected>TP</option><option>Contrôle</option></select></label>
+            <label>Groupes <input type="text" inputmode="numeric" name="nombre" class="pp-eff" maxlength="2" value="3"></label>
+            <button type="submit" class="pm-btn">+ Créer</button>
+            <span class="pm-msg bloquant" id="n-msg" role="alert"></span>
+        </form>
+        <datalist id="groupes-hp"></datalist>
+    </section>
+
+    <section class="pp-panneau" role="tabpanel" id="p-calendrier" aria-labelledby="o-calendrier" hidden>
+        <p class="pm-discret">Décochez les semaines sans cours (stage, période en entreprise). Le plafond de chaque semaine est le volume maximal de la promotion&nbsp;; vous pouvez le remplacer pour une semaine.</p>
+        <div class="pp-cal-boite"><table class="pp-table pp-cal">
+            <thead><tr><th scope="col">Semaine</th><th scope="col">Cours</th><th scope="col" class="pp-droite">Séances</th><th scope="col">Plafond (h)</th><th scope="col">Commentaire</th></tr></thead>
+            <tbody id="calendrier"></tbody>
+        </table></div>
+    </section>
+
+    <section class="pp-panneau" role="tabpanel" id="p-modules" aria-labelledby="o-modules" hidden>
+        <p class="pm-discret">Modules de la promotion et découpages qu'ils utilisent.</p>
+        <table class="pp-table">
+            <thead><tr><th scope="col">Module</th><th scope="col">Découpages utilisés</th><th scope="col">Autres promotions</th></tr></thead>
+            <tbody id="modules"></tbody>
+        </table>
+    </section>
+
+    <div class="pm-toast" id="toast" role="status" hidden></div>
+</main>
+
+<script type="application/json" id="donnees">{{ {etat: etat, promos: promotions_ecran()}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/commun.js') }}"></script><script src="{{ asset('js/promotion.js') }}"></script>{% endblock %}

@@ -1,0 +1,27 @@
+{% extends 'base.html.twig' %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">
+<link rel="stylesheet" href="{{ asset('css/saisie.css') }}">
+<link rel="stylesheet" href="{{ asset('css/iteration3.css') }}">
+<link rel="stylesheet" href="{{ asset('css/annees.css') }}">
+{% endblock %}
+
+{# Années et calendrier, repris du wireframe /wireframes/calendrier de l'analyse : l'état arrive en JSON, le navigateur dessine,
+   chaque changement s'enregistre seul et le serveur rend l'état à jour. #}
+{% block body %}
+<main class="pm lm en i3" id="ecran">
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+    <header class="lm-tete">
+        <h1 id="titre" tabindex="-1">{% block titre %}{% endblock %}</h1>
+        <span class="pm-etat" id="etat" role="status"></span>
+        <span class="en-actions" id="actions"></span>
+    </header>
+    <div class="pm-bandeau info" id="message" hidden></div>
+    <p class="pm-sr" id="annonce" role="status"></p>
+    <div id="contenu"></div>
+</main>
+
+<script type="application/json" id="donnees">{{ ({etat: etat, jeton: csrf_token('annees'), urls: block('urls')|split(' ')|reduce((r, n) => r|merge({(n): path(n)}), {})}|merge(promotion is defined ? {promotion: promotion} : {}))|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}

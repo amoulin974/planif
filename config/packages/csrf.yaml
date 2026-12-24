@@ -9,3 +9,9 @@ framework:
             - droits
             - formations
             - maquette-excel
+            - modules
+            - annees
+            - enseignants
+            - referentiels
+            - promotions
+            - maquette

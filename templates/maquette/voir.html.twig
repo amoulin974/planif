@@ -1,0 +1,46 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ maquette.nom }} — La planif{% endblock %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">
+<link rel="stylesheet" href="{{ asset('css/maquette.css') }}">
+{% endblock %}
+
+{% block body %}
+{# Remplir une maquette (UC-33, UC-20 ; 2.1.3 à 2.1.5, 2.2.1, 2.2.3, contrôles de 2.1.11), repris du wireframe /wireframes/maquette de l'analyse :
+   les étapes (VET) d'abord, puis chaque étape : UE, modules, coefficients, heures et partage ; enfin vérifier. Chaque case s'enregistre seule. #}
+<main class="pm mq" id="mq">
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+    <header class="pm-barre">
+        <nav class="pm-fil-app" id="fil" aria-label="Fil d'Ariane"></nav>
+        <div class="pm-barre-l1">
+            <h1 id="titre" tabindex="-1"></h1>
+            <span class="pm-badge" title="Chaque modification est tracée">{{ maquette.etat.value }}</span>
+            <span class="pm-etat" id="etat"></span>
+            <span class="mq-err" id="msg" role="alert"></span>
+            <span class="mq-droite" id="actions"></span>
+        </div>
+    </header>
+    <div id="conflits" role="alert"></div>
+    <div class="pm-bandeau info" id="defaire" role="status" hidden></div>
+    <p class="pm-sr" id="annonce" role="status"></p>
+    <div id="contenu"></div>
+</main>
+
+<script type="application/json" id="donnees">{{ {
+    etat: etat,
+    lecture: lecture,
+    close: close,
+    but: but,
+    listes: listes,
+    formation: maquette.formation.nom,
+    modele: modele,
+    jeton: csrf_token('maquette'),
+    urls: {liste: path('maquettes'), etat: path('maquette_etat', {id: maquette.id}), champ: path('maquette_champ', {id: maquette.id}), action: path('maquette_action', {id: maquette.id})},
+    excel: excel,
+}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/commun.js') }}"></script><script src="{{ asset('js/maquette.js') }}"></script>{% endblock %}

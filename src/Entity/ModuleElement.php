@@ -25,6 +25,8 @@ class ModuleElement
     public function getId(): ?int { return $this->id; }
     public function getModule(): Module { return $this->module; }
     public function getElement(): ElementMaquette { return $this->element; }
+    /** Changement de maquette (1.2.1) : la ligne est gardée, l'ordre des éléments du module ne change pas */
+    public function setElement(ElementMaquette $e): static { $this->element = $e; return $this; }
     public function getCodeApogee(): string { return $this->codeApogee; }
     public function setCodeApogee(string $c): static { $this->codeApogee = $c; return $this; }
 }

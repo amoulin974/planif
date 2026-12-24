@@ -130,6 +130,7 @@ class FicheDroits
     public function lectureSeule(Personne $p, Personne $acteur, Annee $a): string
     {
         return match (true) {
+            $a->isClose() => "l'année " . $a->getCode() . ' est close',
             $p === $acteur => "c'est votre propre fiche : vos droits vous sont donnés par une autre personne (pas d'auto-attribution)",
             [] === $this->perimetre($acteur, $a) => "vous n'avez de droit de modification sur aucun périmètre : vous ne pouvez pas donner de droits",
             default => '',

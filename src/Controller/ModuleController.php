@@ -5,11 +5,13 @@ namespace App\Controller;
 use App\Entity\Annee;
 use App\Entity\Module;
 use App\Entity\Personne;
+use App\Service\CreationModules;
 use App\Service\Droits;
 use App\Service\FiltresListe;
 use App\Service\EnregistrementModule;
 use App\Service\EtatModule;
 use App\Service\ListeModules;
+use App\Service\SuppressionModule;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -34,7 +36,7 @@ class ModuleController extends AbstractController
     }
 
     #[Route('/modules', name: 'modules', methods: ['GET'])]
-    public function liste(EntityManagerInterface $em, ListeModules $liste, FiltresListe $filtres, \App\Service\AnneeTravail $annees): Response
+    public function liste(EntityManagerInterface $em, ListeModules $liste, FiltresListe $filtres, \App\Service\AnneeTravail $annees, CreationModules $creation): Response
     {
         /** @var Personne $moi */
         $moi = $this->getUser();
@@ -50,6 +52,7 @@ class ModuleController extends AbstractController
             'filtres' => $valeurs,
             'ecartees' => $ecartees,
             'premiere' => $premiere,
+            'creer' => $creation->peutCreerQuelquePart($moi, $annee),
         ]);
     }
 
@@ -73,7 +76,7 @@ class ModuleController extends AbstractController
 
     /** Écran d'un module (UC-4) : entête, grille et détail ; les données arrivent en JSON et s'enregistrent case par case. */
     #[Route('/modules/{id}', name: 'module', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function voir(#[MapEntity] Module $module, EtatModule $etat): Response
+    public function voir(#[MapEntity] Module $module, EtatModule $etat, SuppressionModule $suppression): Response
     {
         /** @var Personne $moi */
         $moi = $this->getUser();
@@ -85,6 +88,7 @@ class ModuleController extends AbstractController
         return $this->render('module/voir.html.twig', [
             'module' => $module,
             'etat' => $etat->etat($module, $moi),
+            'supprimer' => '' === $suppression->refus($moi, $module),
         ]);
     }
 

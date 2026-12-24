@@ -80,6 +80,9 @@ class ListeModules
      */
     public function lectureSeule(Module $m, Personne $moi): string
     {
+        if ($m->getAnnee()->isClose()) {
+            return 'année ' . $m->getAnnee()->getCode() . ' close'; // pour tout le monde (11.1.4)
+        }
         foreach ($m->getPromotions() as $p) {
             if (EtatPromotion::Verrouillee === $p->getEtat()) {
                 return 'planification de ' . $p->getNomCourt() . ' verrouillée';

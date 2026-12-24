@@ -15,7 +15,7 @@ class Presence
     #[ORM\Column]
     private \DateTimeImmutable $vuLe;
 
-    /** Case active (« S39|12|4 ») ou semaine (« r:S39 »), vide sinon */
+    /** Case active (« c:2026-09-21|12|4 ») ou semaine (« r:2026-09-21 »), vide sinon */
     #[ORM\Column(length: 40, nullable: true)]
     private ?string $cle = null;
 

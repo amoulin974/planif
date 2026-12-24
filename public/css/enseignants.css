@@ -1,0 +1,8 @@
+/* Écran « Enseignants » : avis au département et conflit ; le reste vient de saisie.css. */
+.en-avis { margin: var(--pl-espace-2) 0; padding: var(--pl-espace-2) var(--pl-espace-3); background: var(--pl-info-fond); border: 1px solid var(--pl-info-bord); border-radius: var(--pl-rayon-m); font-size: var(--pl-police-taille-s); }
+.en-avis[hidden] { display: none; }
+.en-avis h2 { margin: 0; font-size: var(--pl-police-taille-m); }
+.en-avis ul { margin: var(--pl-espace-1) 0; padding: 0; list-style: none; max-height: 180px; overflow: auto; }
+.en-avis li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pl-espace-1) var(--pl-espace-3); min-height: 32px; border-top: 1px solid var(--pl-info-bord); }
+.en-avis li button { margin-left: auto; }
+.en .lm-table .en-inconnu { color: var(--pl-texte-2); }

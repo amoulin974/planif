@@ -56,6 +56,8 @@ class Personne implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getId(): ?int { return $this->id; }
     public function getLoginCas(): ?string { return $this->loginCas; }
+    /** Seulement quand il manque : il ne se modifie pas et ne s'enlève jamais (1.4.3, 1.4.4) */
+    public function setLoginCas(string $v): static { $this->loginCas ??= $v; return $this; }
     public function getPrenom(): string { return $this->prenom; }
     public function getNom(): string { return $this->nom; }
     public function setPrenom(string $v): static { $this->prenom = $v; return $this; }

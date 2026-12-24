@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Référentiels — La planif{% endblock %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">
+<link rel="stylesheet" href="{{ asset('css/saisie.css') }}">
+<link rel="stylesheet" href="{{ asset('css/iteration3.css') }}">
+{% endblock %}
+
+{% block body %}
+{# Administration › Référentiels (UC-18 ; 1.5.1, 1.5.2, 1.5.4, 1.5.5), repris du wireframe /wireframes/referentiels de l'analyse.
+   Les coefficients (1.5.3) viendront à l'itération 5. #}
+<main class="pm lm en i3" id="ecran">
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+    <header class="lm-tete">
+        <h1 id="titre" tabindex="-1">Référentiels <span class="lm-annee">{{ etat.annee }}</span></h1>
+        <span class="pm-etat" id="etat"></span>
+    </header>
+    <div class="pm-bandeau info" id="message" hidden></div>
+    <p class="pm-sr" id="annonce" role="status"></p>
+    <div id="contenu"></div>
+</main>
+
+<script type="application/json" id="donnees">{{ {
+    etat: etat,
+    jeton: csrf_token('referentiels'),
+    urls: {champ: path('referentiels_champ'), creer: path('referentiels_creer'), desactiver: path('referentiels_desactiver'), supprimer: path('referentiels_supprimer')},
+}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/commun.js') }}"></script><script src="{{ asset('js/referentiels.js') }}"></script>{% endblock %}

@@ -2,12 +2,12 @@
 
 namespace App\Service;
 
-use App\Entity\Annee;
 use App\Entity\CaseSeance;
 use App\Entity\Decoupage;
 use App\Entity\ElementMaquette;
 use App\Entity\EnseignantModule;
 use App\Entity\Groupe;
+use App\Entity\Intervention;
 use App\Entity\Module;
 use App\Entity\ModuleElement;
 use App\Entity\Personne;
@@ -16,16 +16,18 @@ use App\Entity\Presence;
 use App\Entity\Promotion;
 use App\Entity\SemaineModule;
 use App\Entity\SemainePromotion;
+use App\Entity\TypeEnseignement;
 use App\Entity\TypeSalle;
 use App\Entity\TypeSeance;
 use App\Enum\EtatPromotion;
+use App\Enum\NatureSeance;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * État complet de l'écran d'un module (UC-4), envoyé au navigateur en JSON : entête, calendrier, cases et leurs versions,
  * remarques, charge des promotions, maquette par élément (3.6.1) et personnes présentes.
- * Les semaines sont désignées par leur numéro (« S39 ») : un module couvre au plus une année universitaire.
+ * Les semaines sont désignées par la date de leur lundi (« 2026-09-21 ») : une année peut dépasser 52 semaines (1.3.1), un numéro n'y est pas unique.
  * Colonnes particulières côté navigateur : « Autonomie » a l'identifiant 0, « À pourvoir » -1.
  */
 class EtatModule
@@ -38,6 +40,7 @@ class EtatModule
         private readonly ListeModules $liste,
         private readonly UrlGeneratorInterface $url,
         private readonly HeuresMaquette $heures,
+        private readonly AnneeTravail $annees,
     ) {
     }
 
@@ -51,14 +54,14 @@ class EtatModule
             static fn (Promotion $p) => !\in_array($p, $promos, true),
         ));
         $lecture = $this->liste->lectureSeule($m, $moi);
-        $parDefaut = $this->em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]);
+        $travail = $this->annees->courante();
 
         return [
             'id' => $m->getId(),
             'versionEntete' => $m->getVersionEntete(),
             'lecture' => $lecture ?: null,
             'lectureAide' => $lecture ? $this->aQuiSAdresser($lecture, $m) : null,
-            'autreAnnee' => $parDefaut && $parDefaut !== $m->getAnnee() ? $m->getAnnee()->getCode() : null,
+            'autreAnnee' => $travail && $travail !== $m->getAnnee() ? $m->getAnnee()->getCode() : null,
             'identite' => [
                 'code' => $m->getCode(),
                 'nomOfficiel' => $m->getNomOfficiel(),
@@ -79,8 +82,9 @@ class EtatModule
                 ], $m->getElements()->getValues()),
             ],
             'poles' => array_map(static fn (Pole $p) => ['id' => $p->getId(), 'nom' => $p->getNom()],
-                $this->em->getRepository(Pole::class)->findBy(['formation' => $m->getFormationPorteuse()], ['nom' => 'ASC'])),
-            'salles' => array_map(static fn (TypeSalle $s) => $s->getNom(), $this->em->getRepository(TypeSalle::class)->findBy([], ['rang' => 'ASC'])),
+                array_values(array_filter($this->em->getRepository(Pole::class)->findBy(['formation' => $m->getFormationPorteuse()], ['nom' => 'ASC']), static fn (Pole $p) => !$p->isDesactive() || $p === $m->getPole()))),
+            'salles' => $this->salles($m),
+            'typesEnseignement' => $this->typesEnseignement(),
             'calendrier' => $calendrier,
             'promotions' => array_map(fn (Promotion $p) => $this->promotion($p, $lundis, $etats, true), $promos),
             'autresPromotions' => array_map(fn (Promotion $p) => $this->promotion($p, $lundis, $etats, false), $autresPromos),
@@ -135,12 +139,12 @@ class EtatModule
         $lundis = [];
         $etats = [];
         foreach ($parLundi as $sp) {
-            $num = $sp[0]->getNumero();
+            $num = $sp[0]->getCle();
             $lundis[$num] = $sp[0]->getLundi();
             foreach ($sp as $s) {
                 $etats[$num][$s->getPromotion()->getId()] = $s->aCours();
             }
-            $toutesSans = !array_filter($sp, static fn (SemainePromotion $s) => $s->aCours()) && \count($sp) === \count($promos);
+            $toutesSans = !array_filter($sp, static fn (SemainePromotion $s) => $s->aCours());
             $note = null;
             foreach ($sp as $s) {
                 $note ??= $s->getNote();
@@ -160,11 +164,14 @@ class EtatModule
     private function promotion(Promotion $p, array $lundis, array $etats, bool $dansLeModule): array
     {
         $hors = [];
+        $cours = [];
         foreach ($p->getSemaines() as $s) {
-            $num = $s->getNumero();
+            $cours[$s->getCle()] = $s->aCours();
+        }
+        foreach (array_keys($lundis) as $num) {
             // promotion du module : semaine sans cours alors qu'une autre promotion du module a cours (sinon, ligne hachurée) ;
-            // promotion candidate : ses semaines sans cours parmi celles du module
-            if (isset($lundis[$num]) && !$s->aCours() && (!$dansLeModule || \in_array(true, $etats[$num] ?? [], true))) {
+            // promotion candidate : ses semaines sans cours parmi celles du module ; une semaine absente de son calendrier est sans cours
+            if (!($cours[$num] ?? false) && (!$dansLeModule || \in_array(true, $etats[$num] ?? [], true))) {
                 $hors[] = $num;
             }
         }
@@ -202,12 +209,33 @@ class EtatModule
         return $r ?: (object) [];
     }
 
-    /** @return list<array{id: int, nom: string, complet: string}> */
+    /** Types de salle proposés ; désactivé (1.5.5), un type reste s'il sert déjà dans ce module. @return list<string> */
+    private function salles(Module $m): array
+    {
+        $servies = [...array_map(static fn (TypeSeance $t) => $t->getSalleParDefaut(), $m->getTypesSeance()->getValues()), ...array_map(static fn (CaseSeance $c) => $c->getSalle(), $this->casesDuModule($m))];
+
+        return array_values(array_map(static fn (TypeSalle $s) => $s->getNom(), array_filter($this->em->getRepository(TypeSalle::class)->findBy([], ['rang' => 'ASC']), static fn (TypeSalle $s) => !$s->isDesactive() || \in_array($s, $servies, true))));
+    }
+
+    /** Types d'enseignement proposés à l'ajout, avec leurs durées standard (1.5.4). @return list<array{type: string, durees: list<float>}> */
+    private function typesEnseignement(): array
+    {
+        $l = [];
+        foreach ($this->em->getRepository(TypeEnseignement::class)->findAll() as $t) {
+            $l[$t->getNature()->value] = $t;
+        }
+
+        return array_values(array_map(static fn (NatureSeance $n) => ['type' => $n->value, 'durees' => isset($l[$n->value]) ? $l[$n->value]->getDurees() : [1, 1.5, 2, 3, 4]],
+            array_filter(NatureSeance::cases(), static fn (NatureSeance $n) => !isset($l[$n->value]) || !$l[$n->value]->isDesactive())));
+    }
+
+    /** « f » : personne disponible dans la formation porteuse pour l'année (1.4.2), proposée d'abord (3.4.4). @return list<array{id: int, nom: string, complet: string, f: bool}> */
     private function autresEnseignants(Module $m): array
     {
+        $formation = array_map(static fn (Intervention $i) => $i->getPersonne(), $this->em->getRepository(Intervention::class)->findBy(['formation' => $m->getFormationPorteuse(), 'annee' => $m->getAnnee()]));
         $dans = array_filter(array_map(static fn (EnseignantModule $e) => $e->getPersonne()?->getId(), $m->getEnseignants()->getValues()));
 
-        return array_values(array_map(static fn (Personne $p) => ['id' => $p->getId(), 'nom' => $p->getNomCourt(), 'complet' => $p->getNomComplet()],
+        return array_values(array_map(static fn (Personne $p) => ['id' => $p->getId(), 'nom' => $p->getNomCourt(), 'complet' => $p->getNomComplet(), 'f' => \in_array($p, $formation, true)],
             array_filter($this->em->getRepository(Personne::class)->findBy([], ['nom' => 'ASC', 'prenom' => 'ASC']), static fn (Personne $p) => !\in_array($p->getId(), $dans, true))));
     }
 
@@ -215,7 +243,7 @@ class EtatModule
     {
         $e = $c->getEnseignant();
 
-        return 'S' . (int) $c->getLundi()->format('W') . '|' . $e->getIdNavigateur() . '|' . $c->getTypeSeance()->getId();
+        return $c->getLundi()->format('Y-m-d') . '|' . $e->getIdNavigateur() . '|' . $c->getTypeSeance()->getId();
     }
 
     /** @return array<string, array<string, mixed>>|object */
@@ -253,7 +281,7 @@ class EtatModule
     {
         $r = [];
         foreach ($this->em->getRepository(SemaineModule::class)->findBy(['module' => $m]) as $sm) {
-            $r['S' . (int) $sm->getLundi()->format('W')] = [
+            $r[$sm->getLundi()->format('Y-m-d')] = [
                 'plan' => $sm->getRemarquePlanification() ?? '',
                 'peda' => $sm->getRemarquePedagogique() ?? '',
                 'cmtd' => $sm->isCmAvantTd(),
@@ -290,7 +318,7 @@ class EtatModule
                 if (!$g || !$c->getNombre()) {
                     continue;
                 }
-                $num = 'S' . (int) $c->getLundi()->format('W');
+                $num = $c->getLundi()->format('Y-m-d');
                 foreach ($x->getPromotions() as $p) {
                     if (\in_array($p, $promos, true)) {
                         $parPromo[$num][$p->getId()] = ($parPromo[$num][$p->getId()] ?? 0) + $c->getNombre() * $t->getDuree() / $g;
@@ -321,7 +349,7 @@ class EtatModule
         $r = [];
         foreach ($promos as $p) {
             foreach ($p->getSemaines() as $s) {
-                $num = $s->getNumero();
+                $num = $s->getCle();
                 if (isset($lundis[$num]) && $s->aCours()) {
                     $r[$num] = min($r[$num] ?? \PHP_FLOAT_MAX, $s->getPlafond());
                 }
@@ -344,7 +372,7 @@ class EtatModule
         foreach ($m->getElements() as $me) {
             $el = $me->getElement();
             $autres = array_map(fn (Module $mod) => [
-                'nom' => $el->getCode() . ' — ' . $mod->getNomUsuel(),
+                'nom' => ($el->getCode() ? $el->getCode() . ' — ' : '') . $mod->getNomUsuel(),
                 'url' => $this->url->generate('module', ['id' => $mod->getId()]),
                 'heures' => (object) $this->heures->heuresSurElement($mod, $el),
             ], $this->heures->autresModules($me));
@@ -401,6 +429,7 @@ class EtatModule
     private function aQuiSAdresser(string $raison, Module $m): string
     {
         return match (true) {
+            $m->getAnnee()->isClose() => 'Une année close reste consultable, mais ne se modifie plus.',
             str_contains($raison, 'verrouillée') => 'Seule la personne qui a verrouillé la planification peut la déverrouiller.',
             str_contains($raison, 'fermée') => 'Les personnes qui ont la modification sur le module ou au-dessus gardent la main.',
             default => 'Pour demander la modification : la ou le responsable du pôle ' . ($m->getPole()?->getNom() ?? 'du module') . '.',
