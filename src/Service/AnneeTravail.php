@@ -24,9 +24,16 @@ class AnneeTravail
     public function courante(): ?Annee
     {
         $r = $this->requetes->getMainRequest();
-        $code = $r && $r->hasSession() && $r->hasPreviousSession() ? $r->getSession()->get(self::CLE) : null;
+        $session = $r && $r->hasSession() && $r->hasPreviousSession() ? $r->getSession() : null;
+        $code = $session?->get(self::CLE);
+        $annee = $code ? $this->em->getRepository(Annee::class)->findOneBy(['code' => $code]) : null;
+        if (!$annee && $annee = $this->parDefaut()) {
+            // retenue pour la session : une nouvelle année par défaut (11.1.5) ne vaut qu'à la connexion suivante,
+            // jamais au milieu du travail de quelqu'un
+            $session?->set(self::CLE, $annee->getCode());
+        }
 
-        return ($code ? $this->em->getRepository(Annee::class)->findOneBy(['code' => $code]) : null) ?? $this->parDefaut();
+        return $annee;
     }
 
     public function exiger(): Annee

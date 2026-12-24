@@ -24,8 +24,8 @@ class DroitsTest extends AvecDonneesDeDemo
         self::assertSame("vous n'enseignez pas dans ce module", $e['lecture']);
         self::assertStringContainsString('responsable du pôle Développement', $e['lectureAide']);
 
-        $cle = 'S50|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
-        foreach (['cases' => ['cases' => [['cle' => $cle, 'n' => 1, 'v' => 0]]], 'semaines' => ['semaines' => [['s' => 'S50', 'plan' => 'x']]], 'entete' => ['version' => $e['versionEntete']]] as $route => $corps) {
+        $cle = '2026-12-07|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
+        foreach (['cases' => ['cases' => [['cle' => $cle, 'n' => 1, 'v' => 0]]], 'semaines' => ['semaines' => [['s' => '2026-12-07', 'plan' => 'x']]], 'entete' => ['version' => $e['versionEntete']]] as $route => $corps) {
             [$statut, $r] = $this->json("/modules/{$m->getId()}/$route", $corps);
             self::assertSame(403, $statut, $route);
             self::assertStringStartsWith('Lecture seule', $r['erreur']);
@@ -38,7 +38,7 @@ class DroitsTest extends AvecDonneesDeDemo
         $this->connecter('ilambert');
         $e = $this->etat($this->module('Dév web'));
         self::assertNull($e['lecture']);
-        $cle = 'S50|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
+        $cle = '2026-12-07|' . $this->idEnseignant($e, 'A. Durand') . '|' . $this->idType($e, 'CM', 1.5);
         [, $r] = $this->json("/modules/{$this->module('Dév web')->getId()}/cases", ['cases' => [['cle' => $cle, 'n' => 1, 'v' => 0]]]);
         self::assertArrayHasKey($cle, $r['ok']);
     }

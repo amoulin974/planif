@@ -177,7 +177,7 @@ class EnteteTest extends AvecDonneesDeDemo
         self::assertSame(['À pourvoir', 'Autonomie'], \array_slice(array_column($r['etat']['enseignants'], 'nom'), -2));
 
         // une séance à pourvoir, puis la personne est trouvée : « Attribuer » lui donne la colonne et ses séances
-        $cle = 'S50|-1|' . $td;
+        $cle = '2026-12-07|-1|' . $td;
         [$statut, $c] = $this->json("/modules/{$this->id}/cases", ['cases' => [['cle' => $cle, 'n' => 2, 'v' => 0]]]);
         self::assertSame([200, [$cle => 1]], [$statut, $c['ok']]);
         $p = $this->payload($r['etat']);
@@ -193,6 +193,6 @@ class EnteteTest extends AvecDonneesDeDemo
         self::assertGreaterThan(0, $leroy);
         self::assertSame($leroy, $r['correspondances']['enseignants'][EnseignantModule::A_POURVOIR]);
         self::assertNotContains('À pourvoir', array_column($r['etat']['enseignants'], 'nom'));
-        self::assertSame(2.0, (float) $r['etat']['cases']["S50|$leroy|$td"]['n']);
+        self::assertSame(2.0, (float) $r['etat']['cases']["2026-12-07|$leroy|$td"]['n']);
     }
 }

@@ -19,7 +19,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  */
 final class AccesSubscriber implements EventSubscriberInterface
 {
-    private const LIBRES = ['pas_encore_acces', 'deconnexion', 'connexion'];
+    private const LIBRES = ['pas_encore_acces', 'deconnexion', 'connexion', 'annee', 'annee_choisir']; // choisir une année où l'on a accès (11.1.3)
 
     public function __construct(
         private readonly Security $security,

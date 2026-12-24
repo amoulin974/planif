@@ -77,10 +77,12 @@
     const incoherente = (cle) => !!(details[cle]?.grp && v[cle] && details[cle].grp.length !== v[cle]);
     const majGroupes = () => types.forEach((t) => { t.groupes = groupesDe(t) || 1; t.sansDecoupage = groupesDe(t) === null; });
     let autresPromotions = [];
-    // [semaine, date du lundi, note, semaine sans cours]
+    // [lundi, date affichée, note, semaine sans cours]
     let calendrier = [];
     let autresModules = {}, plafonds = {};
     const k = (s, e, t) => `${s}|${e}|${t}`;
+    // une semaine est repérée par la date de son lundi (« 2026-08-31 »), affichée par son numéro ISO (« S36 ») : une année peut dépasser 52 semaines, son numéro revient alors deux fois
+    const libS = (s) => { const j = new Date(`${s}T00:00:00Z`); j.setUTCDate(j.getUTCDate() + 3); return `S${Math.floor((j - Date.UTC(j.getUTCFullYear(), 0, 1)) / 604800000) + 1}`; };
     let v = {}, details = {}, remarques = {}, ordre = {};
     let presents = [];                // autres personnes sur le module : {nom, initiales, cle}
     // dernier état confirmé par le serveur : ce qui en diffère est à envoyer
@@ -88,7 +90,7 @@
 
     // ---------- état de l'écran ----------
     let lecture = '', lectureAide = '', coupe = false, autreAnnee = null;
-    let actif = null;                 // 'c:S39|2|3' (case) ou 'r:S39' (remarques)
+    let actif = null;                 // 'c:2026-09-21|2|3' (case) ou 'r:2026-09-21' (remarques)
     let conflit = null;               // {cle, sienne}
     let aVider = new Set();
     const attente = new Set(), nonConfirmees = new Set();
@@ -114,7 +116,7 @@
     const seances = (filtre) => Object.entries(v).filter(([c, n]) => n && filtre(c.split('|'))).reduce((a, [, n]) => a + n, 0);
     const colonnes = () => { const c = []; enseignants.forEach((e) => types.forEach((t) => { if (e.t.has(t.id)) c.push({e, t}); })); return c; };
     const nomEns = (e) => e.id === SANS ? 'la colonne Autonomie' : e.id === POURVOIR ? 'la colonne À pourvoir' : e.nom;
-    const position = (cle) => { const [s, e, t] = cle.split('|'); const ens = ensDe(Number(e)); return `${s} · ${ens ? ens.nom : '?'} · ${typeDe(Number(t)) ? libType(typeDe(Number(t))) : '?'}`; };
+    const position = (cle) => { const [s, e, t] = cle.split('|'); const ens = ensDe(Number(e)); return `${libS(s)} · ${ens ? ens.nom : '?'} · ${typeDe(Number(t)) ? libType(typeDe(Number(t))) : '?'}`; };
     const inputDe = (cle) => grille.querySelector(`input[data-cle="${cle}"]`);
     const elem = (r, c) => grille.querySelector(`input[data-r="${r}"][data-c="${c}"], button[data-r="${r}"][data-c="${c}"]`);
     const charge = (s) => {
@@ -433,7 +435,7 @@
         const sems = [...new Set(cles.map((c) => c.split('|')[0]))];
         confirmer({
             ancre, titre: `Retirer ${quoi} ?`,
-            html: `<p><strong>${pluriel(n, 'séance planifiée serait supprimée', 'séances planifiées seraient supprimées')}</strong>, sur ${sems.length > 1 ? sems.length + ' semaines' : '1 semaine'} : ${sems.join(', ')}.</p>
+            html: `<p><strong>${pluriel(n, 'séance planifiée serait supprimée', 'séances planifiées seraient supprimées')}</strong>, sur ${sems.length > 1 ? sems.length + ' semaines' : '1 semaine'} : ${sems.map(libS).join(', ')}.</p>
                    <p class="pm-discret">${presents.length ? `${esc(presents.map((p) => p.nom).join(', '))} ${presents.length > 1 ? 'verront' : 'verra'} ce retrait. ` : ''}Vous pourrez l'annuler juste après.</p>`,
             boutons: [
                 {lib: "Vider d'abord", action: () => { aVider = new Set(cles); tout(); allerCle(cles[0]); message(`Les ${cles.length} cases concernées par le retrait de ${quoi} sont encadrées en pointillés : videz-les, puis retirez-le.`, 'info', true); }},
@@ -480,7 +482,7 @@
         confirmer({
             ancre: ev.currentTarget, titre: `Ajouter ${p.nom} au module ?`,
             // à maquetter plus tard : proposer une correspondance de semaines (règle 3.4.5)
-            html: `<p>On ne place des séances que sur les semaines où <strong>toutes</strong> les promotions du module ont cours. ${esc(p.nom)} n'a pas cours en ${perdues.join(' et ')} (période en entreprise) : ${perdues.length > 1 ? 'ces semaines resteraient' : 'cette semaine resterait'} dans la grille, mais grisée${perdues.length > 1 ? 's' : ''} et en lecture seule.</p>
+            html: `<p>On ne place des séances que sur les semaines où <strong>toutes</strong> les promotions du module ont cours. ${esc(p.nom)} n'a pas cours en ${perdues.map(libS).join(' et ')} (période en entreprise) : ${perdues.length > 1 ? 'ces semaines resteraient' : 'cette semaine resterait'} dans la grille, mais grisée${perdues.length > 1 ? 's' : ''} et en lecture seule.</p>
                    ${n ? `<p><strong>${pluriel(n, 'séance est déjà placée', 'séances sont déjà placées')}</strong> sur ${perdues.length > 1 ? 'ces semaines' : 'cette semaine'}. Elles ne seraient pas supprimées et resteraient visibles, signalées « à replacer » dans les alertes, pour être déplacées sur d'autres semaines.</p>` : ''}`,
             boutons: [{lib: 'Ajouter quand même', cls: 'pm-principal', action: faire}, {lib: 'Annuler', cls: 'pm-leger', action: () => $('promo-ajout').focus()}],
         });
@@ -751,7 +753,7 @@
         let r = 0;
         semaines().forEach(([s, date, note, vac]) => {
             if (vac) { // une case par colonne, pour que la croix de sélection la traverse
-                h += `<tr class="pm-vac"><th scope="row" class="pm-sem"><span class="pm-s">${s}</span> sans cours</th>`
+                h += `<tr class="pm-vac"><th scope="row" class="pm-sem"><span class="pm-s">${libS(s)}</span> sans cours</th>`
                     + cols.map((c, i) => `<td class="${debutBloc(i) ? 'pm-bloc' : ''}" data-c="${i}"></td>`).join('')
                     + types.map((t, i) => `<td class="${i === 0 ? 'pm-bloc' : ''}"></td>`).join('')
                     + `<td class="pm-remcol pm-bloc" title="${esc(vac)}">${esc(vac)}</td><td class="pm-charge"></td></tr>`;
@@ -759,17 +761,17 @@
             }
             if (hors().has(s)) { // une promotion du module n'a pas cours : semaine visible, grisée, en lecture seule
                 const qui = absentes(s).join(', '), nS = seances(([ss]) => ss === s);
-                h += `<tr class="pm-absente" data-s="${s}"><th scope="row" class="pm-sem"><span class="pm-s">${s}</span> <span class="pm-date">${date}</span><span class="pm-note">🔒 ${esc(qui)} sans cours</span></th>`
+                h += `<tr class="pm-absente" data-s="${s}"><th scope="row" class="pm-sem"><span class="pm-s">${libS(s)}</span> <span class="pm-date">${date}</span><span class="pm-note">🔒 ${esc(qui)} sans cours</span></th>`
                     + cols.map((c, i) => { const n = v[k(s, c.e.id, c.t.id)]; return `<td class="${debutBloc(i) ? 'pm-bloc' : ''}" data-c="${i}"${n ? ` title="${esc(position(k(s, c.e.id, c.t.id)))}${N}: à replacer"` : ''}>${n ? `<span class="pm-a-replacer">${affiche(n)}</span>` : ''}</td>`; }).join('')
                     + `<td class="pm-remcol pm-bloc pm-absente-rem" colspan="${types.length + 1}" title="Lecture seule${N}: ${esc(qui)} n'a pas cours cette semaine">${nS
-                        ? (ro() ? `⚠ ${pluriel(nS, 'séance à replacer', 'séances à replacer')}` : `<label class="pm-deplacer"><span>⚠ ${nS} à replacer</span><select class="pm-deplacer-choix" data-s="${s}" aria-label="Déplacer les ${nS} séances de ${s} vers une autre semaine"><option value="">Déplacer vers…</option>${travaillees().map(([x, dx]) => `<option value="${x}">${x} (${dx})</option>`).join('')}<option value="-">Retirer ces séances</option></select></label>`)
+                        ? (ro() ? `⚠ ${pluriel(nS, 'séance à replacer', 'séances à replacer')}` : `<label class="pm-deplacer"><span>⚠ ${nS} à replacer</span><select class="pm-deplacer-choix" data-s="${s}" aria-label="Déplacer les ${nS} séances de ${libS(s)} vers une autre semaine"><option value="">Déplacer vers…</option>${travaillees().map(([x, dx]) => `<option value="${x}">${libS(x)} (${dx})</option>`).join('')}<option value="-">Retirer ces séances</option></select></label>`)
                         : `Lecture seule${N}: ${esc(qui)} sans cours`}</td><td class="pm-charge"></td></tr>`;
                 return;
             }
-            h += `<tr data-r="${r}" data-s="${s}"><th scope="row" class="pm-sem"><span class="pm-s">${s}</span> <span class="pm-date">${date}</span>${note ? `<span class="pm-note">ⓘ ${esc(note)}</span>` : ''}</th>`;
+            h += `<tr data-r="${r}" data-s="${s}"><th scope="row" class="pm-sem"><span class="pm-s">${libS(s)}</span> <span class="pm-date">${date}</span>${note ? `<span class="pm-note">ⓘ ${esc(note)}</span>` : ''}</th>`;
             cols.forEach((c, i) => {
                 const cle = k(s, c.e.id, c.t.id);
-                h += `<td class="pm-case${debutBloc(i) ? ' pm-bloc' : ''}" data-cle="${cle}" data-c="${i}"><input class="pm-saisie" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" tabindex="-1" data-r="${r}" data-c="${i}" data-cle="${cle}" aria-label="${esc(`${s}, ${nomEns(c.e)}, ${libType(c.t)}`)}" value="${affiche(v[cle])}"><span class="pm-m"></span></td>`;
+                h += `<td class="pm-case${debutBloc(i) ? ' pm-bloc' : ''}" data-cle="${cle}" data-c="${i}"><input class="pm-saisie" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" tabindex="-1" data-r="${r}" data-c="${i}" data-cle="${cle}" aria-label="${esc(`${libS(s)}, ${nomEns(c.e)}, ${libType(c.t)}`)}" value="${affiche(v[cle])}"><span class="pm-m"></span></td>`;
             });
             types.forEach((t, i) => { h += `<td class="pm-calc${i === 0 ? ' pm-bloc' : ''}" data-pg="${s}|${t.id}"></td>`; });
             h += `<td class="pm-remcol pm-bloc"><button type="button" class="pm-rem" tabindex="-1" data-r="${r}" data-c="${nC}" data-s="${s}"></button></td><td class="pm-charge" data-ch="${s}"></td></tr>`;
@@ -797,7 +799,7 @@
         const r = remarques[s] || {};
         b.innerHTML = `<span class="pm-rem-txt">${esc(r.plan || '')}</span>${r.peda ? '<span class="pm-peda" title="Remarque pédagogique">péda</span>' : ''}`;
         b.title = [r.plan && `Planification : ${r.plan}`, r.peda && `Pédagogique : ${r.peda}`].filter(Boolean).join('\n');
-        b.setAttribute('aria-label', `${s}, remarques de la semaine${r.plan ? ', planification : ' + r.plan : ''}${r.peda ? ', pédagogique : ' + r.peda : ''}${!r.plan && !r.peda ? ', aucune' : ''}`);
+        b.setAttribute('aria-label', `${libS(s)}, remarques de la semaine${r.plan ? ', planification : ' + r.plan : ''}${r.peda ? ', pédagogique : ' + r.peda : ''}${!r.plan && !r.peda ? ', aucune' : ''}`);
     }
 
     const COURT = {'TP double': 'TP dbl', 'Pas de salle': '—', 'Salle du groupe': 'Gpe'}; // noms de salle courts pour une case de 52 px
@@ -974,7 +976,7 @@
             const a = affectation(s, t), cles = Object.keys(a); if (!cles.some((c) => details[c]?.grp) || parGroupe(s, t) === null) return;
             const n = parGroupe(s, t), compte = {}; Object.values(a).flat().forEach((x) => { compte[x] = (compte[x] || 0) + 1; });
             const doubles = Object.keys(compte).filter((x) => compte[x] > 1), oublies = creneaux(s, t).filter((x) => !compte[x]);
-            if (doubles.length || oublies.length) alertes.push({niv: 'attention', txt: `${s} · ${libType(t)}${N}: ${[doubles.length && `en double ${doubles.map((x) => libCreneau(t, x, n)).join(', ')}`, oublies.length && `sans séance ${oublies.map((x) => libCreneau(t, x, n)).join(', ')}`].filter(Boolean).join(' ; ')}.`.replace(' ; ', N + '; '), cle: cles.find((c) => details[c]?.grp)});
+            if (doubles.length || oublies.length) alertes.push({niv: 'attention', txt: `${libS(s)} · ${libType(t)}${N}: ${[doubles.length && `en double ${doubles.map((x) => libCreneau(t, x, n)).join(', ')}`, oublies.length && `sans séance ${oublies.map((x) => libCreneau(t, x, n)).join(', ')}`].filter(Boolean).join(' ; ')}.`.replace(' ; ', N + '; '), cle: cles.find((c) => details[c]?.grp)});
         }));
         // charge de la promotion et plafond
         const depasse = [];
@@ -1001,9 +1003,9 @@
             return `<h2>${titre}</h2><ul>${l.map((x, i) => `<li><span class="pm-ic ${niv}">${ic[niv]}</span><span>${esc(x.txt)}
                 ${x.cle ? ` <button type="button" class="pm-lien" data-aller="${x.cle}">aller à la case</button>` : ''}
                 ${x.ent ? ` <button type="button" class="pm-lien" data-ent="${x.ent}">choisir dans l'entête</button>` : ''}
-                ${x.s ? ` <button type="button" class="pm-lien" data-sem="${x.s}">aller à ${x.s}</button>` : ''}
+                ${x.s ? ` <button type="button" class="pm-lien" data-sem="${x.s}">aller à ${libS(x.s)}</button>` : ''}
                 ${x.maq ? ` <button type="button" class="pm-lien" data-maq="1">voir le détail par module</button>` : ''}
-                ${x.semaines ? x.semaines.map((s) => ` <button type="button" class="pm-lien" data-sem="${s}">${s}</button>`).join('') : ''}</span></li>`).join('')}</ul>`;
+                ${x.semaines ? x.semaines.map((s) => ` <button type="button" class="pm-lien" data-sem="${s}">${libS(s)}</button>`).join('') : ''}</span></li>`).join('')}</ul>`;
         };
         const p = $('alertes');
         p.innerHTML = section('bloquant', "Bloque l'export") + section('attention', 'À vérifier') || '<p>✓ Aucune alerte.</p>';
@@ -1245,7 +1247,7 @@
             delete v[c]; delete details[c];
         });
         enregistrerSimple(); tout();
-        toast(vers === '-' ? `${pluriel(n, 'séance retirée', 'séances retirées')} de ${de}.` : `${pluriel(n, 'séance déplacée', 'séances déplacées')} de ${de} vers ${vers}${N}: vérifiez cette semaine.`, snap);
+        toast(vers === '-' ? `${pluriel(n, 'séance retirée', 'séances retirées')} de ${libS(de)}.` : `${pluriel(n, 'séance déplacée', 'séances déplacées')} de ${libS(de)} vers ${libS(vers)}${N}: vérifiez cette semaine.`, snap);
         const tr = grille.querySelector(`tr[data-s="${vers}"]`); if (tr?.dataset.r) aller(Number(tr.dataset.r), 0);
     });
     grille.addEventListener('input', (e) => { if (e.target.matches('.pm-saisie') && !e.target.dataset.mode) e.target.dataset.mode = 'saisie'; });
@@ -1390,7 +1392,7 @@
             if (!ro() && msgPour !== actif) message(`ⓘ L'ordre dans la semaine s'applique aux ${sems.length} semaines. Les remarques se saisissent semaine par semaine. <kbd>Échap</kbd> annule la sélection.`, 'info');
         } else if (modeSemaine) {
             const sem = calendrier.find((x) => x[0] === s);
-            $('cel-pos').textContent = `Semaine ${s} · ${sem[1]}${sem[2] ? ' · ' + sem[2] : ''}`;
+            $('cel-pos').textContent = `Semaine ${libS(s)} · ${sem[1]}${sem[2] ? ' · ' + sem[2] : ''}`;
         } else {
             const pleines = cles.filter((c) => v[c]);
             const defauts = [...new Set(cles.map((c) => typeDe(Number(c.split('|')[2])).salle))];
@@ -1399,7 +1401,7 @@
             const salleCommune = salles.length === 1 ? salles[0] : null;
             $('cel-pos').textContent = cles.length > 1
                 ? `${cles.length} cases sélectionnées · ${pluriel(pleines.reduce((a, c) => a + v[c], 0), 'séance', 'séances')}`
-                : (() => { const [ss, ee] = cles[0].split('|'); const e = ensDe(Number(ee)); return `${ss} · ${e ? e.nom : '?'}`; })();
+                : (() => { const [ss, ee] = cles[0].split('|'); const e = ensDe(Number(ee)); return `${libS(ss)} · ${e ? e.nom : '?'}`; })();
             $('cel-salle').innerHTML = (salleCommune === null ? '<option value="__plusieurs" selected disabled>plusieurs salles</option>' : '')
                 + `<option value="" ${salleCommune === '' ? 'selected' : ''}>${defauts.length === 1 ? 'par défaut : ' + esc(defauts[0]) : 'par défaut de chaque colonne'}</option>`
                 + SALLES.filter((x) => !(defauts.length === 1 && x === defauts[0])).map((x) => `<option ${x === salleCommune ? 'selected' : ''}>${x}</option>`).join('');
@@ -1608,7 +1610,7 @@
             {lib: 'Évaluation pendant la séance', coche: evals.length === 1 ? String(evals[0]) : evals.length ? 'mixed' : 'false', inactif: ro_ || (!pleines.length ? 'Aucune séance dans la sélection' : ''), action: () => appliquer('eval', !(evals.length === 1 && evals[0]), evals.length === 1 && evals[0] ? 'Évaluation retirée' : 'Évaluation ajoutée')},
             {sep: true},
             {lib: 'Déplacer vers la semaine', inactif: ro_ || (!pleines.length ? 'Aucune séance dans la sélection' : sems.length > 1 ? 'Sélectionnez des cases d\'une seule semaine' : ''),
-                sous: () => travaillees().filter(([x]) => x !== sems[0]).map(([x, d]) => ({lib: `${x} (${d})`, action: () => deplacerCases(pleines, x)}))},
+                sous: () => travaillees().filter(([x]) => x !== sems[0]).map(([x, d]) => ({lib: `${libS(x)} (${d})`, action: () => deplacerCases(pleines, x)}))},
             {lib: 'Copier', raccourci: 'Ctrl+C', action: copier},
             {lib: 'Coller', raccourci: 'Ctrl+V', inactif: ro_ || (!pressePapier ? 'Rien à coller : copiez d\'abord des cases' : ''), action: coller},
             {lib: 'Vider', raccourci: 'Suppr', inactif: ro_ || (!pleines.length ? 'Aucune séance dans la sélection' : ''), action: viderSelection},
@@ -1623,7 +1625,7 @@
             delete v[c]; delete details[c]; envoyer(c); envoyer(cible);
         });
         deselect(); dessinerGrille(); calculer();
-        toast(`${pluriel(n, 'séance déplacée', 'séances déplacées')} vers ${vers}.`, snap);
+        toast(`${pluriel(n, 'séance déplacée', 'séances déplacées')} vers ${libS(vers)}.`, snap);
         const premiere = k(vers, ...cles[0].split('|').slice(1)); allerCle(premiere); majCellule();
     }
     function entreesSemaine(s) {
@@ -1631,22 +1633,22 @@
         const noms = new Set(types.map((t) => t.type)), paires = [['cmtd', 'CM', 'TD'], ['tdtp', 'TD', 'TP']].filter(([, a, b]) => noms.has(a) && noms.has(b));
         const allerRem = (champ) => { grille.querySelector(`button.pm-rem[data-s="${s}"]`)?.focus(); if ($('cellule').classList.contains('pm-fermee')) basculerDetail(true); majCellule(); $(champ).focus(); };
         return [
-            {titre: `Semaine ${s}`},
+            {titre: `Semaine ${libS(s)}`},
             {lib: 'Remarque de planification…', inactif: ro_, action: () => allerRem('rem-plan')},
             {lib: 'Remarque pédagogique…', inactif: ro_, action: () => allerRem('rem-peda')},
-            ...(paires.length ? [{lib: 'Ordre dans la semaine', inactif: ro_, sous: () => paires.map(([cle, a, b]) => ({lib: `${a} avant ${b}`, coche: String(!!ordre[s]?.[cle]), action: () => { ordre[s] = ordre[s] || {}; ordre[s][cle] = !ordre[s][cle]; enregistrerSimple(); majCellule(); toast(`${a} avant ${b} ${ordre[s][cle] ? 'coché' : 'décoché'} en ${s}.`); }}))}] : []),
+            ...(paires.length ? [{lib: 'Ordre dans la semaine', inactif: ro_, sous: () => paires.map(([cle, a, b]) => ({lib: `${a} avant ${b}`, coche: String(!!ordre[s]?.[cle]), action: () => { ordre[s] = ordre[s] || {}; ordre[s][cle] = !ordre[s][cle]; enregistrerSimple(); majCellule(); toast(`${a} avant ${b} ${ordre[s][cle] ? 'coché' : 'décoché'} en ${libS(s)}.`); }}))}] : []),
             {sep: true},
-            {lib: 'Copier la semaine vers', inactif: ro_ || (!cles.length ? 'Aucune séance cette semaine' : ''), sous: () => travaillees().filter(([x]) => x !== s).map(([x, d]) => ({lib: `${x} (${d})`, action: () => {
+            {lib: 'Copier la semaine vers', inactif: ro_ || (!cles.length ? 'Aucune séance cette semaine' : ''), sous: () => travaillees().filter(([x]) => x !== s).map(([x, d]) => ({lib: `${libS(x)} (${d})`, action: () => {
                 const snap = photo(), avant = Object.keys(v).filter((c) => c.split('|')[0] === x);
                 avant.forEach((c) => { delete v[c]; delete details[c]; });
                 cles.forEach((c) => { const cible = k(x, ...c.split('|').slice(1)); v[cible] = v[c]; if (details[c]) details[cible] = structuredClone(details[c]); envoyer(cible); });
-                dessinerGrille(); calculer(); toast(`${s} copiée vers ${x}${avant.length ? ` (${pluriel(avant.length, 'case remplacée', 'cases remplacées')})` : ''}.`, snap);
+                dessinerGrille(); calculer(); toast(`${libS(s)} copiée vers ${libS(x)}${avant.length ? ` (${pluriel(avant.length, 'case remplacée', 'cases remplacées')})` : ''}.`, snap);
                 grille.querySelector(`button.pm-rem[data-s="${x}"]`)?.focus();
             }}))},
             {lib: 'Vider la semaine', inactif: ro_ || (!cles.length ? 'Aucune séance cette semaine' : ''), action: () => {
                 const snap = photo(), n = cles.reduce((a, c) => a + v[c], 0);
                 cles.forEach((c) => { delete v[c]; envoyer(c); });
-                dessinerGrille(); calculer(); toast(`${s} vidée (${pluriel(n, 'séance supprimée', 'séances supprimées')}).`, snap);
+                dessinerGrille(); calculer(); toast(`${libS(s)} vidée (${pluriel(n, 'séance supprimée', 'séances supprimées')}).`, snap);
                 grille.querySelector(`button.pm-rem[data-s="${s}"]`)?.focus();
             }},
         ];
@@ -1776,7 +1778,7 @@
         pm.classList.toggle('pm-ro', ro());
         pm.classList.toggle('pm-coupe', coupe);
         $('b-annee').hidden = !autreAnnee;
-        $('b-annee').innerHTML = autreAnnee ? `Vous travaillez sur <strong>${esc(autreAnnee)}</strong>, pas sur l'année en cours.` : '';
+        $('b-annee').innerHTML = autreAnnee ? `Ce module est de <strong>${esc(autreAnnee)}</strong>, pas de votre année de travail.` : '';
         $('b-lecture').hidden = !lecture;
         $('b-types').hidden = !!types.length;
         $('b-lecture').textContent = lecture ? `ⓘ Lecture seule${N}: ${lecture}. ${lectureAide}` : '';

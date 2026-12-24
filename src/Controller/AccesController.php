@@ -29,6 +29,6 @@ class AccesController extends AbstractController
             static fn (Departement $d) => null !== $d->getResponsable(),
         ));
 
-        return $this->render('acces/pas_encore.html.twig', ['departements' => $responsables, 'annee' => $annee], new Response('', 403));
+        return $this->render('acces/pas_encore.html.twig', ['departements' => $responsables, 'annee' => $annee, 'autres' => $droits->anneesAccessibles($moi)], new Response('', 403));
     }
 }
