@@ -8,7 +8,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Un élément pédagogique dans une étape : son code Apogée, ses heures, ses groupes et ce que le fichier de l'université demande.
- * Les types d'heures communs (ElementMaquette::typesCommuns) se saisissent chez l'étape qui porte ; ailleurs, ils se lisent.
+ * Les types d'heures communs de son partage se saisissent chez l'étape qui porte ; ailleurs, ils se lisent.
  */
 #[ORM\Entity]
 #[ORM\UniqueConstraint(columns: ['element_id', 'etape_id'])]
@@ -29,9 +29,13 @@ class ElementEtape
     #[ORM\Column(type: 'json')]
     private array $groupes = [];
 
-    /** Suit le partage de l'élément : ses types communs sont portés par ElementMaquette::etapePorteuse */
+    /** Partage que suit l'étape pour cet élément ; une étape n'en suit qu'un */
+    #[ORM\ManyToOne(cascade: ['persist']), ORM\JoinColumn(onDelete: 'SET NULL')]
+    private ?Partage $partage = null;
+
+    /** partage_ecarte : commun d'après son numéro, mais gardé séparé dans cette étape */
     #[ORM\Column]
-    private bool $partage = false;
+    private bool $partageEcarte = false;
 
     #[ORM\Column(length: 2, nullable: true)]
     private ?string $sectionCnu = null;
@@ -87,8 +91,12 @@ class ElementEtape
     public function setHeures(array $v): static { $this->heures = $v; return $this; }
     public function getGroupes(): array { return $this->groupes; }
     public function setGroupes(array $v): static { $this->groupes = $v; return $this; }
-    public function isPartage(): bool { return $this->partage; }
-    public function setPartage(bool $v): static { $this->partage = $v; return $this; }
+    public function getPartage(): ?Partage { return $this->partage; }
+    public function setPartage(?Partage $v): static { $this->partage = $v; return $this; }
+    /** Partage des heures avec d'autres étapes ; un partage sans type commun ne garde qu'un code. */
+    public function isPartage(): bool { return $this->partage?->isActif() ?? false; }
+    public function isPartageEcarte(): bool { return $this->partageEcarte; }
+    public function setPartageEcarte(bool $v): static { $this->partageEcarte = $v; return $this; }
     public function getSectionCnu(): ?string { return $this->sectionCnu; }
     public function setSectionCnu(?string $v): static { $this->sectionCnu = $v; return $this; }
     public function getSectionCnu2(): ?string { return $this->sectionCnu2; }
@@ -118,12 +126,11 @@ class ElementEtape
     /** L'étape qui porte ce type pour celle-ci, ou null si elle le porte elle-même. */
     public function portePar(string $type): ?ElementEtape
     {
-        $p = $this->element->getEtapePorteuse();
-        if (!$this->partage || !$p || $p === $this->etape || !\in_array($type, $this->element->getTypesCommuns(), true)) {
+        if (!$this->partage || $this->partage->getEtapePorteuse() === $this->etape || !\in_array($type, $this->partage->getTypesCommuns(), true)) {
             return null;
         }
 
-        return $this->element->dans($p);
+        return $this->partage->getLignePorteuse();
     }
 
     /** Groupes d'un type : ceux de l'élément s'ils sont précisés, sinon ceux de l'étape. */

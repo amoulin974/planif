@@ -27,7 +27,7 @@ Correspondance avec le dictionnaire des données de l'analyse :
 | `Presence` | personne présente sur l'écran d'un module et sa case active, mise à jour à chaque rafraîchissement | — |
 | `FiltreListe` | filtres laissés sur une liste, retrouvés à la connexion (3.1.1) | `filtres_liste_par_page` |
 
-Les semaines sont identifiées par la date de leur lundi ; dans le navigateur, par leur numéro (« S39 »), un module couvrant au plus une année universitaire. `Module.versionEntete` numérote les versions de l'entête.
+Les semaines sont identifiées par la date de leur lundi, sur le serveur comme dans le navigateur (`SemainePromotion::getCle()`) ; « S39 » n'est qu'un affichage, car une année prolongée peut avoir deux fois le même numéro. `Module.versionEntete` numérote les versions de l'entête.
 
 ## Connexion
 
@@ -91,6 +91,17 @@ Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app
 - **Années passées** : changer le rattachement d'une formation écrit un `RattachementPasse` pour chaque année antérieure ; `Formation::getDepartementEn($annee)` et `getComposanteEn($annee)` donnent celui d'alors, et `Droits` s'en sert.
 - **Journal** : `Modification` (objet, champ, avant, après, auteur, date), avec le nom de l'objet à ce moment-là. L'écran « Historique » (3.5.9) viendra ensuite.
 - **Données de démonstration** : `app:donnees-demo` refuse d'effacer une base qui contient d'autres personnes ou des modifications enregistrées, sauf avec `--effacer-les-vraies-donnees`.
+
+## Écrans de configuration (itération 3)
+
+- **Maquette** (UC-33, UC-20) : `EtatMaquette` calcule l'état, les heures équivalent TD, le partage et les contrôles, sans rien écrire ; `EnregistrementMaquette` enregistre une case (`ele-12`, `heures.CM`) ou une action ; `GestionMaquettes` : liste, copie, suppression. `JournalMaquette::transaction()` réunit droits, année close, verrou de la maquette et journal. Le navigateur envoie les versions d'étapes qu'il connaît : seules les étapes changées reviennent, toutes les 5 s.
+- **Années** (UC-30) : `GestionAnnees` ouvre, prolonge et déplace, sans laisser de semaine hors de toute année. Une année close est en lecture seule pour tous : `Droits` y refuse toute modification, même à l'administrateur. Ouvrir une année n'y copie aucun droit (reconduction, 11.1.2).
+- **Calendrier** (UC-11, UC-16) : `JoursFeries` calcule, `JourFerie` ne garde que les corrections ; `Calendrier::volumePour()` donne le volume maximal en cascade.
+- **Promotions** (UC-15) : `Promotions` (liste, création, maquette par semestre), `PagePromotion`, `DecoupagesPromotion`, `ChangementMaquette` (rattache les modules à l'élément « copié de »), `VolumePromotion` ; droits et conflits dans `AccesPromotion`. Un refus avec `confirmer` décrit ce qui est touché ; la demande repart avec `confirme=1`. `Annulation` garde en session de quoi annuler ; le navigateur n'a qu'un jeton.
+- **Modules** (UC-21) : `CreationModules` crée en une transaction les modules des éléments qui n'en ont pas ; types communs réunis avec leur promotion porteuse ; un élément hors UE donne un module par étape, « hors présence », sans type s'il n'a pas d'heures CM, TD ou TP. `SuppressionModule` retire le module et ce qui en dépend (3.3.1).
+- **Enseignants** (UC-17) : une personne est dans une formation par son `Intervention` ou par un module ; aucun droit n'en vient. `AvisDepartement` est écrit quand le changement vient d'une autre formation que le département de rattachement.
+- **Référentiels** (UC-18) : clés `sta-1`, `typ-CM`, `sal-3`, `pol-4` ; utilisé, un élément se désactive ; jamais utilisé, il se supprime.
+- `EnregistrementJson` : trait des contrôleurs JSON (jeton, `Refus`).
 
 ## Connexion
 

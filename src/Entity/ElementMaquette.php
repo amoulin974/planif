@@ -31,22 +31,6 @@ class ElementMaquette
     #[ORM\Column]
     private bool $teds = false;
 
-    /** @var list<string> types_communs_element : CM, TD, TP */
-    #[ORM\Column(type: 'json')]
-    private array $typesCommuns = [];
-
-    /** etape_porteuse_element */
-    #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'SET NULL')]
-    private ?Etape $etapePorteuse = null;
-
-    /** code_apogee_commun */
-    #[ORM\Column(length: 20, nullable: true)]
-    private ?string $codeCommun = null;
-
-    /** partage_ecarte */
-    #[ORM\Column]
-    private bool $partageEcarte = false;
-
     /** @var list<string>|null parcours_element ; null : tous ceux de ses étapes */
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $parcours = null;
@@ -66,6 +50,10 @@ class ElementMaquette
     #[ORM\OneToMany(targetEntity: ElementEtape::class, mappedBy: 'element', cascade: ['persist'], orphanRemoval: true), ORM\OrderBy(['id' => 'ASC'])]
     private Collection $etapes;
 
+    /** @var Collection<int, Partage> partages entre étapes : un pour l'initial et un pour l'alternance, par exemple */
+    #[ORM\OneToMany(targetEntity: Partage::class, mappedBy: 'element', cascade: ['persist'], orphanRemoval: true), ORM\OrderBy(['id' => 'ASC'])]
+    private Collection $partages;
+
     public function __construct(
         #[ORM\ManyToOne(inversedBy: 'elements'), ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
         private Maquette $maquette,
@@ -79,6 +67,7 @@ class ElementMaquette
         private NatureElement $nature,
     ) {
         $this->etapes = new ArrayCollection();
+        $this->partages = new ArrayCollection();
     }
 
     public function getId(): ?int { return $this->id; }
@@ -96,14 +85,6 @@ class ElementMaquette
     public function setModeSuivi(?ModeSuivi $v): static { $this->modeSuivi = $v; return $this; }
     public function isTeds(): bool { return $this->teds; }
     public function setTeds(bool $v): static { $this->teds = $v; return $this; }
-    public function getTypesCommuns(): array { return $this->typesCommuns; }
-    public function setTypesCommuns(array $v): static { $this->typesCommuns = $v; return $this; }
-    public function getEtapePorteuse(): ?Etape { return $this->etapePorteuse; }
-    public function setEtapePorteuse(?Etape $v): static { $this->etapePorteuse = $v; return $this; }
-    public function getCodeCommun(): ?string { return $this->codeCommun; }
-    public function setCodeCommun(?string $v): static { $this->codeCommun = $v; return $this; }
-    public function isPartageEcarte(): bool { return $this->partageEcarte; }
-    public function setPartageEcarte(bool $v): static { $this->partageEcarte = $v; return $this; }
     public function getParcours(): ?array { return $this->parcours; }
     public function setParcours(?array $v): static { $this->parcours = $v; return $this; }
     public function getModalites(): ?array { return $this->modalites; }
@@ -118,6 +99,11 @@ class ElementMaquette
     public function ajouterEtape(ElementEtape $x): static { if (!$this->etapes->contains($x)) { $this->etapes->add($x); } return $this; }
     public function retirerEtape(ElementEtape $x): static { $this->etapes->removeElement($x); return $this; }
 
+    /** @return Collection<int, Partage> */
+    public function getPartages(): Collection { return $this->partages; }
+    public function ajouterPartage(Partage $x): static { if (!$this->partages->contains($x)) { $this->partages->add($x); } return $this; }
+    public function retirerPartage(Partage $x): static { $this->partages->removeElement($x); return $this; }
+
     public function getFormation(): Formation { return $this->maquette->getFormation(); }
 
     public function dans(Etape $e): ?ElementEtape
@@ -128,18 +114,19 @@ class ElementMaquette
     /** Codes Apogée entre lesquels un module choisit (3.4.1). @return list<string> */
     public function getCodesApogee(): array
     {
-        return array_values(array_unique(array_filter([...$this->etapes->map(static fn (ElementEtape $x) => $x->getCodeApogee())->getValues(), $this->codeCommun])));
+        return array_values(array_unique(array_filter([...$this->etapes->map(static fn (ElementEtape $x) => $x->getCodeApogee())->getValues(), ...$this->partages->map(static fn (Partage $p) => $p->getCodeCommun())->getValues()])));
     }
 
     /**
-     * Heures étudiant par type de l'étape qui a ce code Apogée ; à défaut, de l'étape qui porte, sinon de la première (3.6.1).
+     * Heures étudiant par type de l'étape qui a ce code Apogée ; à défaut, de l'étape qui porte le partage de ce code commun, sinon de la première (3.6.1).
      *
      * @return array<string, float>
      */
     public function getHeuresPour(?string $codeApogee): array
     {
         $x = $this->etapes->findFirst(static fn ($i, ElementEtape $y) => null !== $codeApogee && $y->getCodeApogee() === $codeApogee)
-            ?? ($this->etapePorteuse ? $this->dans($this->etapePorteuse) : null) ?? ($this->etapes->first() ?: null);
+            ?? $this->partages->findFirst(static fn ($i, Partage $p) => null !== $codeApogee && $p->getCodeCommun() === $codeApogee)?->getLignePorteuse()
+            ?? ($this->etapes->first() ?: null);
         $r = [];
         foreach ($x ? ['CM', 'TD', 'TP'] : [] as $t) {
             if ($h = $x->getHeure($t)) {

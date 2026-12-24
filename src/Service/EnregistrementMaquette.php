@@ -10,6 +10,7 @@ use App\Entity\Etape;
 use App\Entity\Maquette;
 use App\Entity\Module;
 use App\Entity\ModuleElement;
+use App\Entity\Partage;
 use App\Entity\Personne;
 use App\Entity\Promotion;
 use App\Entity\Ue;
@@ -208,7 +209,7 @@ class EnregistrementMaquette
         if ($autre && $autre !== $el) {
             return $this->rejoindre($moi, $x, $autre);
         }
-        $groupe = $x->isPartage() ? $this->etat->groupe($el) : [$x];
+        $groupe = $x->isPartage() ? $x->getPartage()->getLignes() : [$x];
         $restent = array_values(array_filter($el->getEtapes()->getValues(), static fn (ElementEtape $y) => !\in_array($y, $groupe, true)));
         if ($restent && !\in_array($portee, ['ici', 'partout'], true)) {
             throw new Refus("$actuel est aussi suivi par : " . implode(', ', array_map(static fn (ElementEtape $y) => $y->getEtape()->getLibelle(), $restent)) . '.', 422, ['champ' => 'numero', 'choix' => 'portee', 'groupe' => \count($groupe) > 1]);
@@ -223,10 +224,6 @@ class EnregistrementMaquette
             $this->exigerSansModule($y, 'Lui donner un autre numéro ici');
         }
         $n = (new ElementMaquette($m, $numero, $el->getLibelle(), $el->getNature()))->setTeds($el->isTeds())->setRang($el->getRang())->setCopieDe($el->getCopieDe());
-        if (\count($groupe) > 1) {
-            $n->setTypesCommuns($el->getTypesCommuns())->setEtapePorteuse($el->getEtapePorteuse())->setCodeCommun($el->getCodeCommun());
-            $el->setTypesCommuns([])->setEtapePorteuse(null)->setCodeCommun($this->codeUtilise($el, $el->getCodeCommun()) ? $el->getCodeCommun() : null);
-        }
         $n->setNature($this->natureDe($numero, $actuel, $el->getNature()));
         $this->em->persist($n);
         $this->em->flush();
@@ -246,7 +243,7 @@ class EnregistrementMaquette
         if ($vers->isHorsUe()) {
             throw new Refus($vers->getCode() . ' est déjà pris.', 422, ['champ' => 'numero']);
         }
-        if ($x->isPartage() && $el->getEtapePorteuse()) {
+        if ($x->isPartage()) {
             throw new Refus($vers->getCode() . ' existe déjà : cessez d\'abord de partager ' . $el->getCode() . '.', 422, ['champ' => 'numero']);
         }
         $this->exigerSansModule($x, 'Lui donner le numéro d\'un autre module');
@@ -262,9 +259,24 @@ class EnregistrementMaquette
         return ['message' => $vers->getCode() . ' est le module déjà suivi par : ' . $etapes . '. Son libellé est repris.'];
     }
 
-    /** Change le module de plusieurs lignes en gardant leurs identifiants ; sans passer par les collections, dont le retrait supprimerait les lignes. @param list<ElementEtape> $lignes */
+    /**
+     * Change le module de plusieurs lignes en gardant leurs identifiants, avec leur partage si toutes ses étapes suivent ;
+     * sans passer par les collections, dont le retrait supprimerait les lignes.
+     *
+     * @param list<ElementEtape> $lignes
+     */
     private function deplacer(array $lignes, ElementMaquette $vers): void
     {
+        foreach ($lignes as $x) {
+            $p = $x->getPartage();
+            if ($p && array_filter($p->getLignes(), static fn (ElementEtape $y) => !\in_array($y, $lignes, true))) {
+                $x->setPartage(null);
+                $this->apresDepart($p, $x->getEtape());
+            } elseif ($p) {
+                $this->em->createQuery('UPDATE App\Entity\Partage p SET p.element = :e WHERE p.id = :id')->execute(['e' => $vers, 'id' => $p->getId()]);
+            }
+        }
+        $this->em->flush();
         $this->em->createQuery('UPDATE App\Entity\ElementEtape x SET x.element = :e WHERE x.id IN (:ids)')
             ->execute(['e' => $vers, 'ids' => array_map(static fn (ElementEtape $x) => $x->getId(), $lignes)]);
     }
@@ -471,11 +483,14 @@ class EnregistrementMaquette
         return ['message' => $o->getLibelle() . ' : copié dans ' . $e->getLibelle() . '.'];
     }
 
-    /** @param array<int, Ue> $ues UE d'origine → UE de l'étape d'arrivée */
-    public function copierLigne(ElementEtape $x, ElementMaquette $el, Etape $e, array $ues, bool $avecPartage = false): ElementEtape
+    /**
+     * @param array<int, Ue>           $ues      UE d'origine → UE de l'étape d'arrivée
+     * @param array<int, Partage>|null $partages partage d'origine → sa copie ; null : la copie n'est pas partagée et reçoit les heures lues chez l'étape qui porte
+     */
+    public function copierLigne(ElementEtape $x, ElementMaquette $el, Etape $e, array $ues, ?array $partages = null): ElementEtape
     {
-        $n = (new ElementEtape($el, $e, $x->getSemestre()))->setCodeApogee($x->getCodeApogee())->setHeures($avecPartage ? $x->getHeures() : $this->heuresPropres($x))->setGroupes($x->getGroupes())
-            ->setPartage($avecPartage && $x->isPartage())->setSectionCnu($x->getSectionCnu())->setSectionCnu2($x->getSectionCnu2())->setEvaluation($x->getEvaluation())
+        $n = (new ElementEtape($el, $e, $x->getSemestre()))->setCodeApogee($x->getCodeApogee())->setHeures(null !== $partages ? $x->getHeures() : $this->heuresPropres($x))->setGroupes($x->getGroupes())
+            ->setPartage($x->getPartage() ? $partages[$x->getPartage()->getId()] ?? null : null)->setPartageEcarte(null !== $partages && $x->isPartageEcarte())->setSectionCnu($x->getSectionCnu())->setSectionCnu2($x->getSectionCnu2())->setEvaluation($x->getEvaluation())
             ->setTypeEnseignement($x->getTypeEnseignement())->setCommentaire($x->getCommentaire())->setOptionnel($x->isOptionnel())->setRang($x->getRang());
         foreach ($x->getCoefficients() as $c) {
             if ($u = $ues[$c->getUe()->getId()] ?? null) {
@@ -620,7 +635,7 @@ class EnregistrementMaquette
 
     private function exigerPasPorteuse(ElementEtape $x, string $nom): void
     {
-        if ($x->isPartage() && $x->getElement()->getEtapePorteuse() === $x->getEtape()) {
+        if ($x->isPartage() && $x->getPartage()->getEtapePorteuse() === $x->getEtape()) {
             throw new Refus("$nom porte des heures communes : changez d'abord l'étape qui porte.");
         }
     }
@@ -630,7 +645,7 @@ class EnregistrementMaquette
     {
         $el = $x->getElement();
         $autres = array_filter($el->getEtapes()->getValues(), static fn (ElementEtape $y) => $y !== $x);
-        $codes = array_filter([$el->getCodeCommun(), ...array_map(static fn (ElementEtape $y) => $y->getCodeApogee(), $autres)]);
+        $codes = array_filter(array_merge([], ...array_map(static fn (ElementEtape $y) => [$y->getCodeApogee(), $y->getPartage()?->getCodeCommun()], array_values($autres))));
         $l = array_filter($this->em->getRepository(ModuleElement::class)->findBy(['element' => $el]), static fn (ModuleElement $me) => !$autres
             || !\in_array($me->getCodeApogee(), $codes, true) || $me->getModule()->getPromotions()->exists(static fn ($i, Promotion $p) => $p->getEtape() === $x->getEtape()));
         if ($l) {
@@ -655,8 +670,23 @@ class EnregistrementMaquette
             return;
         }
         $el->retirerEtape($x);
-        if ($x->isPartage() && \count($this->etat->groupe($el)) < 2) {
-            $this->dissoudre($el);
+        if ($p = $x->getPartage()) {
+            $x->setPartage(null);
+            $this->apresDepart($p, $x->getEtape());
+        }
+    }
+
+    /** Une étape vient de quitter ce partage : il s'arrête s'il n'en reste qu'une ; s'il ne garde qu'un code, une autre étape en répond. */
+    private function apresDepart(Partage $p, Etape $partie): void
+    {
+        $l = $p->getLignes();
+        if ($p->isActif() && \count($l) < 2) {
+            $this->dissoudre($p);
+        }
+        if (!$l) {
+            $p->getElement()->retirerPartage($p);
+        } elseif ($p->getEtapePorteuse() === $partie) {
+            $p->setEtapePorteuse($l[0]->getEtape());
         }
     }
 
@@ -691,8 +721,8 @@ class EnregistrementMaquette
         return ['genre' => 'ele', 'etape' => $x->getEtape()->getId(), 'semestre' => $x->getSemestre(), 'code' => $x->getCodeApogee(), 'heures' => $this->heuresPropres($x), 'groupes' => $x->getGroupes(),
             'cnu' => $x->getSectionCnu(), 'cnu2' => $x->getSectionCnu2(), 'evaluation' => $x->getEvaluation(), 'type' => $x->getTypeEnseignement(), 'commentaire' => $x->getCommentaire(), 'opt' => $x->isOptionnel(), 'rang' => $x->getRang(), 'coefs' => $coefs,
             'element' => ['id' => $el->getId(), 'code' => $el->getCode(), 'libelle' => $el->getLibelle(), 'nature' => $el->getNature()->value, 'horsUe' => $el->isHorsUe(), 'mode' => $el->getModeSuivi()?->value, 'teds' => $el->isTeds(),
-                'ecarte' => $el->isPartageEcarte(), 'parcours' => $el->getParcours(), 'modalites' => $el->getModalites(), 'copieDe' => $el->getCopieDe()?->getId(), 'rang' => $el->getRang(), 'commun' => $el->getCodeCommun()],
-            'partage' => $x->isPartage() ? $this->etat->partage($el) : null];
+                'parcours' => $el->getParcours(), 'modalites' => $el->getModalites(), 'copieDe' => $el->getCopieDe()?->getId(), 'rang' => $el->getRang()],
+            'ecarte' => $x->isPartageEcarte(), 'partage' => $x->getPartage() ? $this->etat->partage($x->getPartage()) : null];
     }
 
     private function copieEtape(Etape $e): array
@@ -767,25 +797,19 @@ class EnregistrementMaquette
         }
         if (!$el) {
             $el = (new ElementMaquette($m, $d['code'], $d['libelle'], NatureElement::from($d['nature'])))->setHorsUe($d['horsUe'])->setModeSuivi(ModeSuivi::tryFrom($d['mode'] ?? ''))->setTeds($d['teds'])
-                ->setPartageEcarte($d['ecarte'])->setParcours($d['parcours'])->setModalites($d['modalites'])->setRang($d['rang'])->setCodeCommun($d['commun'])
+                ->setParcours($d['parcours'])->setModalites($d['modalites'])->setRang($d['rang'])
                 ->setCopieDe($d['copieDe'] ? $this->em->find(ElementMaquette::class, $d['copieDe']) : null);
             $m->ajouterElement($el);
         }
         $x = (new ElementEtape($el, $e, $c['semestre']))->setCodeApogee($c['code'])->setHeures($c['heures'])->setGroupes($c['groupes'])->setSectionCnu($c['cnu'])->setSectionCnu2($c['cnu2'])
-            ->setEvaluation($c['evaluation'])->setTypeEnseignement($c['type'])->setCommentaire($c['commentaire'])->setOptionnel($c['opt'])->setRang($c['rang']);
+            ->setEvaluation($c['evaluation'])->setTypeEnseignement($c['type'])->setCommentaire($c['commentaire'])->setOptionnel($c['opt'])->setRang($c['rang'])->setPartageEcarte($c['ecarte']);
         foreach ($c['coefs'] as $u => $v) {
             if (isset($ues[$u])) {
                 $x->ajouterCoefficient(new Coefficient($ues[$u], $x, (string) $v));
             }
         }
-        // elle suivait un partage : elle le reprend s'il existe encore, ou s'il s'est arrêté avec elle
-        if ($p = $c['partage']) {
-            $porte = $el->getEtapes()->findFirst(static fn ($i, ElementEtape $y) => $y->getEtape()->getId() === $p['porte']);
-            if (!$el->getEtapePorteuse() && $porte) {
-                $el->setEtapePorteuse($porte->getEtape())->setTypesCommuns($p['types'])->setCodeCommun($p['code'] ?: $el->getCodeCommun());
-                $porte->setPartage(true);
-            }
-            $x->setPartage(null !== $el->getEtapePorteuse());
+        if ($c['partage']) {
+            $x->setPartage($this->partageRemis($el, $e, $c['partage']));
         }
         $el->ajouterEtape($x);
         $e->ajouterElement($x);
@@ -793,11 +817,36 @@ class EnregistrementMaquette
         return $x;
     }
 
+    /** Le partage que suivait une ligne retirée : celui de ses anciennes étapes s'il existe encore, ou de nouveau s'il s'est arrêté avec elle. @param array<string, mixed> $c */
+    private function partageRemis(ElementMaquette $el, Etape $e, array $c): ?Partage
+    {
+        if (!$c['types']) { // il ne gardait qu'un code
+            $p = $el->getPartages()->findFirst(static fn ($i, Partage $p) => !$p->isActif() && $p->getCodeCommun() === $c['code']) ?? (new Partage($el, $e))->setCodeCommun($c['code']);
+            $el->ajouterPartage($p);
+
+            return $p;
+        }
+        $anciennes = $el->getEtapes()->filter(static fn (ElementEtape $y) => \in_array($y->getEtape()->getId(), $c['avec'], true));
+        if ($y = $anciennes->findFirst(static fn ($i, ElementEtape $y) => $y->isPartage())) {
+            return $y->getPartage();
+        }
+        if (!$porte = $anciennes->findFirst(static fn ($i, ElementEtape $y) => $y->getEtape()->getId() === $c['porte'])) {
+            return null;
+        }
+        $p = $porte->getPartage() ?? (new Partage($el, $porte->getEtape()))->setCodeCommun($c['code'] ?: null);
+        $p->setTypesCommuns($c['types'])->setEtapePorteuse($porte->getEtape());
+        $el->ajouterPartage($p);
+        $porte->setPartage($p);
+
+        return $p;
+    }
+
     // ---------- partage entre étapes (2.2.1) ----------
 
     /**
-     * Partage d'un module : étapes qui le suivent, types d'heures communs, étape qui porte. Remplace le partage qu'il avait :
-     * une étape qui le quitte garde les heures qu'elle lisait ; si le porteur change, les heures communes passent au nouveau.
+     * Partage d'un module : étapes qui le suivent, types d'heures communs, étape qui porte. Remplace celui que l'étape suivait ;
+     * les autres partages du même numéro (celui des alternants, par exemple) ne changent pas, sauf s'ils perdent une étape cochée ici.
+     * Une étape qui quitte un partage garde les heures qu'elle lisait ; si le porteur change, les heures communes passent au nouveau.
      *
      * @param list<int>    $avec  étapes
      * @param list<string> $types CM, TD, TP
@@ -828,9 +877,28 @@ class EnregistrementMaquette
         if (array_diff($avec, array_keys($lignes))) {
             throw new Refus('Une étape choisie ne suit plus ' . $this->nomModule($x) . ' : rechargez la page.', 409);
         }
-        $avant = $this->decrirePartage($el);
-        $communes = $this->heuresCommunes($el);
-        $this->rendreLesHeures($el);
+        $avant = $this->decrirePartages($el);
+        $suivent = static fn (Partage $q) => !array_filter($q->getLignes(), static fn (ElementEtape $y) => !\in_array($y->getEtape()->getId(), $avec, true));
+        $partage = $x->getPartage();
+        if (!$partage && ($q = $lignes[$porte]->getPartage()) && $suivent($q)) {
+            $partage = $q; // l'étape s'ajoute à un partage qui garde toutes les siennes
+        }
+        foreach ($avec as $id) { // une étape n'est que dans un partage
+            $y = $lignes[$id];
+            if (!($q = $y->getPartage()) || $q === $partage) {
+                continue;
+            }
+            if ($q->isActif() && $q->getEtapePorteuse() === $y->getEtape() && !$suivent($q)) {
+                throw new Refus($y->getEtape()->getLibelle() . ' porte déjà les heures de ' . $this->nomModule($x) . ' pour d\'autres étapes : changez d\'abord l\'étape qui porte.');
+            }
+            $y->setHeures($this->heuresPropres($y))->setPartage(null);
+            $this->apresDepart($q, $y->getEtape());
+        }
+        if (!$partage) {
+            $el->ajouterPartage($partage = new Partage($el, $lignes[$porte]->getEtape()));
+        }
+        $communes = $this->heuresCommunes($partage);
+        $this->rendreLesHeures($partage);
         $p = $lignes[$porte];
         foreach ($communes as $t => $h) {
             if (\in_array($t, $types, true)) {
@@ -838,9 +906,13 @@ class EnregistrementMaquette
             }
         }
         $remplacees = [];
-        foreach ($el->getEtapes() as $y) {
-            $y->setPartage(\in_array($y->getEtape()->getId(), $avec, true));
-            if (!$y->isPartage() || $y === $p) {
+        foreach ($partage->getLignes() as $y) {
+            $y->setPartage(null);
+        }
+        $partage->setTypesCommuns($types)->setEtapePorteuse($p->getEtape());
+        foreach ($avec as $id) {
+            $y = $lignes[$id]->setPartage($partage)->setPartageEcarte(false);
+            if ($y === $p) {
                 continue;
             }
             foreach ($types as $t) { // elles se lisent désormais chez l'étape qui porte
@@ -852,16 +924,12 @@ class EnregistrementMaquette
                 }
             }
         }
-        $el->setTypesCommuns($types)->setEtapePorteuse($p->getEtape());
-        if (\count($avec) === $el->getEtapes()->count()) {
-            $el->setPartageEcarte(false);
-        }
         if (null !== $code) {
-            $ancien = $el->getCodeCommun();
-            $el->setCodeCommun($code ?: null);
+            $ancien = $partage->getCodeCommun();
+            $partage->setCodeCommun($code ?: null);
             $this->suivreCode($el, $ancien, $code ?: null);
         }
-        $this->journal->noter($moi, 'elm-' . $el->getId(), $this->nomModule($x), 'partage', $avant, $this->decrirePartage($el));
+        $this->journal->noter($moi, 'elm-' . $el->getId(), $this->nomModule($x), 'partage', $avant, $this->decrirePartages($el));
 
         return $remplacees ? ['message' => $this->nomModule($x) . ' : heures remplacées par celles de l\'étape qui porte (' . implode(' ; ', $remplacees) . ').'] : [];
     }
@@ -875,8 +943,9 @@ class EnregistrementMaquette
         $messages = [self::pl(\count($cles), 'module partagé', 'modules partagés') . '.'];
         foreach ($cles as $cle) {
             $x = $this->ligneDeModule($m, $cle);
-            $avec = array_map(static fn (ElementEtape $y) => $y->getEtape()->getId(), $this->etat->aPartager($x));
-            if (!$avec || $this->etat->groupe($x->getElement())) {
+            $soeurs = $this->etat->aPartager($x);
+            $avec = array_map(static fn (ElementEtape $y) => $y->getEtape()->getId(), $soeurs);
+            if (!$soeurs || array_filter($soeurs, static fn (ElementEtape $y) => $y->isPartage())) {
                 throw new Refus($this->nomModule($x) . ' est déjà partagé, ou gardé séparé : rechargez la page.', 409);
             }
             if (!\in_array($porte, [$x->getEtape()->getId(), ...$avec], true)) {
@@ -888,25 +957,32 @@ class EnregistrementMaquette
         return ['message' => implode(' ', array_filter($messages))];
     }
 
-    /** « Ne plus partager » : chaque étape garde les heures qu'elle lisait. */
+    /** « Ne plus partager » : chaque étape de ce partage garde les heures qu'elle lisait. */
     public function separer(Personne $moi, Maquette $m, string $cle, string $empreinte): array
     {
-        $el = $this->ligneDeModule($m, $cle)->getElement();
+        $x = $this->ligneDeModule($m, $cle);
+        $el = $x->getElement();
         $this->exigerMemePartage($el, $empreinte);
-        $avant = $this->decrirePartage($el);
-        $this->dissoudre($el);
-        $this->journal->noter($moi, 'elm-' . $el->getId(), $el->getCode() ?? $el->getLibelle(), 'partage', $avant, $this->decrirePartage($el));
+        if ($x->isPartage()) {
+            $avant = $this->decrirePartages($el);
+            $this->dissoudre($x->getPartage());
+            $this->journal->noter($moi, 'elm-' . $el->getId(), $this->nomModule($x), 'partage', $avant, $this->decrirePartages($el));
+        }
 
         return [];
     }
 
-    /** « Garder séparé » : commun d'après son numéro, mais la question ne sera plus posée. */
+    /** « Garder séparé » : commun d'après son numéro, mais la question ne sera plus posée, ni ici ni dans les étapes proposées. */
     public function garderSepare(Personne $moi, Maquette $m, string $cle, string $empreinte): array
     {
-        $el = $this->ligneDeModule($m, $cle)->getElement();
+        $x = $this->ligneDeModule($m, $cle);
+        $el = $x->getElement();
         $this->exigerMemePartage($el, $empreinte);
-        $el->setPartageEcarte(true);
-        $this->journal->noter($moi, 'elm-' . $el->getId(), $el->getCode() ?? $el->getLibelle(), 'partage', $this->decrirePartage($el), 'gardé séparé');
+        $lignes = [$x, ...array_filter($this->etat->aPartager($x), static fn (ElementEtape $y) => !$y->isPartage())];
+        foreach ($lignes as $y) {
+            $y->setPartageEcarte(true);
+        }
+        $this->journal->noter($moi, 'elm-' . $el->getId(), $this->nomModule($x), 'partage', $this->decrirePartages($el), 'gardé séparé : ' . implode(', ', array_map(static fn (ElementEtape $y) => $y->getEtape()->getLibelle(), $lignes)));
 
         return [];
     }
@@ -914,31 +990,35 @@ class EnregistrementMaquette
     private function exigerMemePartage(ElementMaquette $el, string $empreinte): void
     {
         if ($empreinte !== $this->etat->empreinte($el)) {
-            $this->journal->sansEcraser('elm-' . $el->getId(), 'partage', '', $this->decrirePartage($el));
+            $this->journal->sansEcraser('elm-' . $el->getId(), 'partage', '', $this->decrirePartages($el));
         }
     }
 
-    private function dissoudre(ElementMaquette $el): void
+    /** Un code commun dont des modules se servent est gardé, sans heures communes. */
+    private function dissoudre(Partage $p): void
     {
-        $this->rendreLesHeures($el);
-        foreach ($el->getEtapes() as $y) {
-            $y->setPartage(false);
+        $this->rendreLesHeures($p);
+        $p->setTypesCommuns([]);
+        if (!$this->codeUtilise($p->getElement(), $p->getCodeCommun())) {
+            foreach ($p->getLignes() as $y) {
+                $y->setPartage(null);
+            }
+            $p->getElement()->retirerPartage($p);
         }
-        $el->setTypesCommuns([])->setEtapePorteuse(null)->setCodeCommun($this->codeUtilise($el, $el->getCodeCommun()) ? $el->getCodeCommun() : null);
     }
 
     /** Heures des types communs, chez l'étape qui porte. @return array<string, float> */
-    private function heuresCommunes(ElementMaquette $el): array
+    private function heuresCommunes(Partage $p): array
     {
-        $p = $el->getEtapePorteuse() ? $el->dans($el->getEtapePorteuse()) : null;
+        $x = $p->getLignePorteuse();
 
-        return $p ? array_combine($el->getTypesCommuns(), array_map($p->getHeure(...), $el->getTypesCommuns())) : [];
+        return $x ? array_combine($p->getTypesCommuns(), array_map($x->getHeure(...), $p->getTypesCommuns())) : [];
     }
 
     /** Écrit chez chaque étape les heures qu'elle lisait chez celle qui porte, avant de changer le partage. */
-    private function rendreLesHeures(ElementMaquette $el): void
+    private function rendreLesHeures(Partage $p): void
     {
-        foreach (array_map(fn (ElementEtape $y) => [$y, $this->heuresPropres($y)], $el->getEtapes()->getValues()) as [$y, $h]) {
+        foreach (array_map(fn (ElementEtape $y) => [$y, $this->heuresPropres($y)], $p->getLignes()) as [$y, $h]) {
             $y->setHeures($h);
         }
     }
@@ -956,15 +1036,18 @@ class EnregistrementMaquette
         return array_filter($h);
     }
 
-    private function decrirePartage(ElementMaquette $el): string
+    private function decrirePartages(ElementMaquette $el): string
     {
-        if (!$g = $this->etat->groupe($el)) {
-            return 'pas de partage';
+        $r = [];
+        foreach ($el->getPartages() as $p) {
+            if ($p->isActif()) {
+                $h = $this->heuresCommunes($p);
+                $types = implode(', ', array_map(static fn (string $t) => $t . ' ' . EtatMaquette::nbr($h[$t]) . ' h', array_keys($h)));
+                $r[] = "$types, porté par " . $p->getEtapePorteuse()->getLibelle() . ' ; suivi par ' . implode(', ', array_map(static fn (ElementEtape $x) => $x->getEtape()->getLibelle(), $p->getLignes())) . ($p->getCodeCommun() ? ' ; code ' . $p->getCodeCommun() : '');
+            }
         }
-        $h = $this->heuresCommunes($el);
-        $types = implode(', ', array_map(static fn (string $t) => $t . ' ' . EtatMaquette::nbr($h[$t]) . ' h', array_keys($h)));
 
-        return "$types, porté par " . $el->getEtapePorteuse()->getLibelle() . ' ; suivi par ' . implode(', ', array_map(static fn (ElementEtape $x) => $x->getEtape()->getLibelle(), $g)) . ($el->getCodeCommun() ? ' ; code ' . $el->getCodeCommun() : '');
+        return implode(' — ', $r) ?: 'pas de partage';
     }
 
     // ---------- outils ----------

@@ -9,6 +9,7 @@ use App\Entity\ElementMaquette;
 use App\Entity\EnseignantModule;
 use App\Entity\Formation;
 use App\Entity\Modification;
+use App\Entity\Partage;
 use App\Entity\Module;
 use App\Entity\ModuleElement;
 use App\Entity\Pole;
@@ -130,10 +131,7 @@ class CreationModulesTest extends AvecDonneesDeDemo
     public function testModuleCommunOuJumeaux(): void
     {
         $r307 = $this->em()->getRepository(ElementMaquette::class)->findOneBy(['code' => 'R3.07']);
-        foreach (['S3 A FI', 'S3 D FI'] as $p) { // les TD de R3.07 sont communs, portés par le parcours D
-            $r307->dans($this->promo($p)->getEtape())->setPartage(true);
-        }
-        $r307->setTypesCommuns(['TD'])->setEtapePorteuse($this->promo('S3 D FI')->getEtape());
+        $this->partager($r307, ['S3 D FI', 'S3 A FI'], ['TD']); // les TD de R3.07 sont communs, portés par le parcours D
         $m = $this->module('SQL');
         $this->em()->flush();
         $this->connecter('dleroy');
@@ -158,6 +156,37 @@ class CreationModulesTest extends AvecDonneesDeDemo
         [$a, $b] = array_map(fn ($id) => $this->em()->find(Module::class, $id), $r['crees']);
         self::assertSame([null, $a->getId()], [$a->getJumeauDe(), $b->getJumeauDe()->getId()]);
         self::assertSame(['S3 A FI', 'S3 D FI'], [$a->getPromotions()->first()->getNomCourt(), $b->getPromotions()->first()->getNomCourt()]);
+    }
+
+    /** Les étapes de ces promotions partagent ces types ; la première porte. */
+    private function partager(ElementMaquette $el, array $promos, array $types): void
+    {
+        $el->ajouterPartage($partage = (new Partage($el, $this->promo($promos[0])->getEtape()))->setTypesCommuns($types));
+        foreach ($promos as $p) {
+            $el->dans($this->promo($p)->getEtape())->setPartage($partage);
+        }
+    }
+
+    /** Un même numéro, deux partages : le module de l'initial suit celui de l'initial, celui des alternants le leur. */
+    public function testChaqueModuleSuitLePartageDeSesEtapes(): void
+    {
+        $r307 = $this->em()->getRepository(ElementMaquette::class)->findOneBy(['code' => 'R3.07']);
+        $this->partager($r307, ['S3 A FI', 'S3 D FI'], ['TD']);
+        $this->partager($r307, ['S3 D FA', 'S3 A FA'], ['TD', 'TP']);
+        $m = $this->module('SQL');
+        $this->em()->flush();
+        $this->connecter('dleroy');
+        self::assertSame(200, $this->json("/modules/{$m->getId()}/supprimer", ['perte' => ['seances' => 0, 'semaines' => 0, 'enseignants' => ['F. Garnier'], 'remarques' => 0]])[0]);
+        $this->modifierPromo('S3 D FA', EtatPromotion::Ouverte);
+        // les quatre promotions ne suivent pas le même partage : ensemble, rien n'est commun
+        self::assertSame([['TD', false], ['TP', false]], array_map(static fn ($t) => [$t['nature'], $t['ensemble']], array_column($this->lire(3)['elements'], null, 'code')['R3.07']['types']));
+        foreach ([[['S3 A FI', 'S3 D FI'], [true, 'S3 A FI'], [false, null]], [['S3 A FA', 'S3 D FA'], [true, 'S3 D FA'], [true, 'S3 D FA']]] as [$promos, $td, $tp]) {
+            $demande = $this->choix($this->lire(3), ['R3.07']);
+            $demande['elements'][0]['promotions'] = array_map(fn ($p) => $this->promo($p)->getId(), $promos);
+            [, $r] = $this->envoyer('', 3, $demande);
+            $m = $this->em()->find(Module::class, $r['crees'][0]);
+            self::assertSame([$td, $tp], $m->getTypesSeance()->map(static fn (TypeSeance $t) => [$t->isReunirPromotions(), $t->getPromotionPorteuse()?->getNomCourt()])->getValues());
+        }
     }
 
     public function testDroitSurUnSeulPole(): void
