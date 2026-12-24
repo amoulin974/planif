@@ -70,7 +70,7 @@ class EtatModule
                 'horsPresence' => $m->isHorsPresence(),
                 'elements' => array_map(fn (ModuleElement $me) => [
                     'id' => $me->getId(),
-                    'maquette' => $me->getElement()->getMaquette(),
+                    'maquette' => $me->getElement()->getMaquette()->getNom(),
                     'code' => $me->getElement()->getCode(),
                     'libelle' => $me->getElement()->getLibelle(),
                     'codeApogee' => $me->getCodeApogee(),
@@ -352,11 +352,11 @@ class EtatModule
                 'code' => $el->getCode(),
                 'apogee' => $me->getCodeApogee(),
                 'libelle' => $el->getLibelle(),
-                'maquette' => $el->getMaquette(),
-                'formation' => $el->getFormation()?->getNom(),
-                'court' => explode(' ', $el->getMaquette())[0],
+                'maquette' => $el->getMaquette()->getNom(),
+                'formation' => $el->getFormation()->getNom(),
+                'court' => explode(' ', $el->getMaquette()->getNom())[0],
                 'porteuse' => $el->getFormation() === $m->getFormationPorteuse(),
-                'heures' => (object) $el->getHeures(),
+                'heures' => (object) $el->getHeuresPour($me->getCodeApogee()),
                 'autres' => $autres,
             ];
         }

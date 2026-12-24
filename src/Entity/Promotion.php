@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Enum\EtatPromotion;
+use App\Enum\Modalite;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -23,7 +24,7 @@ class Promotion
     #[ORM\Column(enumType: EtatPromotion::class)]
     private EtatPromotion $etat = EtatPromotion::Ouverte;
 
-    /** Volume horaire maximal par semaine, hérité de la formation (1.2.5) */
+    /** Volume horaire maximal par semaine qui s'applique (1.2.5) : résultat de la cascade VolumeMaximal */
     #[ORM\Column(type: 'decimal', precision: 5, scale: 1)]
     private string $volumeMaximal = '33.0';
 
@@ -33,6 +34,24 @@ class Promotion
     /** Parcours de la promotion (« A », « D ») ; null pour une promotion commune à tous les parcours */
     #[ORM\Column(length: 10, nullable: true)]
     private ?string $parcours = null;
+
+    /** etape_promotion : l'étape suivie, donc sa maquette (maquette_suivie) */
+    #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'RESTRICT')]
+    private ?Etape $etape = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $semestre = null;
+
+    #[ORM\Column(length: 20, nullable: true, enumType: Modalite::class)]
+    private ?Modalite $modalite = null;
+
+    /** Suit une autre maquette que celle du semestre (ChoixMaquette), par exception */
+    #[ORM\Column]
+    private bool $maquetteParException = false;
+
+    /** Date du dernier changement d'état (1.2.8) */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $etatDepuis = null;
 
     /** @var Collection<int, SemainePromotion> */
     #[ORM\OneToMany(targetEntity: SemainePromotion::class, mappedBy: 'promotion', cascade: ['persist'], orphanRemoval: true)]
@@ -81,4 +100,18 @@ class Promotion
     /** @return Collection<int, Decoupage> */
     public function getDecoupages(): Collection { return $this->decoupages; }
     public function ajouterDecoupage(Decoupage $d): static { $this->decoupages->add($d); return $this; }
+    public function getEtape(): ?Etape { return $this->etape; }
+    public function setEtape(?Etape $e): static { $this->etape = $e; return $this; }
+    public function getMaquette(): ?Maquette { return $this->etape?->getMaquette(); }
+    public function getSemestre(): ?int { return $this->semestre; }
+    public function setSemestre(?int $s): static { $this->semestre = $s; return $this; }
+    public function getModalite(): ?Modalite { return $this->modalite; }
+    public function setModalite(?Modalite $m): static { $this->modalite = $m; return $this; }
+    public function isMaquetteParException(): bool { return $this->maquetteParException; }
+    public function setMaquetteParException(bool $v): static { $this->maquetteParException = $v; return $this; }
+    public function getEtatDepuis(): ?\DateTimeImmutable { return $this->etatDepuis; }
+    public function setEtatDepuis(?\DateTimeImmutable $d): static { $this->etatDepuis = $d; return $this; }
+    public function setNomCourt(string $v): static { $this->nomCourt = $v; return $this; }
+    public function setLibelle(string $v): static { $this->libelle = $v; return $this; }
+    public function setVolumeMaximal(float $v): static { $this->volumeMaximal = (string) $v; return $this; }
 }

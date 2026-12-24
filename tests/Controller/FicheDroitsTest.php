@@ -38,7 +38,7 @@ final class FicheDroitsTest extends AvecDonneesDeDemo
         $this->client->request('GET', '/personnes');
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('table', 'pas encore');
-        self::assertSelectorTextContains('#mp a[aria-current="page"], #mp .ici', 'Administration');
+        self::assertSelectorTextContains('#mp a[aria-current="page"]', 'Gérer les droits');
     }
 
     public function testDonnerPuisRetirerDesDroits(): void

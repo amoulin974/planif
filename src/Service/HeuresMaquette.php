@@ -91,6 +91,6 @@ class HeuresMaquette
             $planifie += array_sum($this->heuresSurElement($mod, $el));
         }
 
-        return [round($planifie, 1), (float) array_sum($el->getHeures())];
+        return [round($planifie, 1), (float) array_sum($el->getHeuresPour($me->getCodeApogee()))];
     }
 }

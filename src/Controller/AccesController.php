@@ -2,9 +2,9 @@
 
 namespace App\Controller;
 
-use App\Entity\Annee;
 use App\Entity\Departement;
 use App\Entity\Personne;
+use App\Service\AnneeTravail;
 use App\Service\Droits;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -15,11 +15,11 @@ use Symfony\Component\Routing\Attribute\Route;
 class AccesController extends AbstractController
 {
     #[Route('/pas-encore-acces', name: 'pas_encore_acces', methods: ['GET'])]
-    public function pasEncoreAcces(EntityManagerInterface $em, Droits $droits): Response
+    public function pasEncoreAcces(EntityManagerInterface $em, Droits $droits, AnneeTravail $annees): Response
     {
         /** @var Personne $moi */
         $moi = $this->getUser();
-        $annee = $em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]);
+        $annee = $annees->courante();
         if ($annee && $droits->aUnAcces($moi, $annee)) {
             return $this->redirectToRoute('accueil');
         }

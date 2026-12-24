@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\Annee;
 use App\Entity\Personne;
+use App\Service\AnneeTravail;
 use App\Service\Droits;
 use App\Service\FicheDroits;
 use Doctrine\ORM\EntityManagerInterface;
@@ -19,6 +20,7 @@ class PersonneController extends AbstractController
 {
     public function __construct(
         private readonly EntityManagerInterface $em,
+        private readonly AnneeTravail $annees,
         private readonly FicheDroits $fiche,
         private readonly Droits $droits,
     ) {
@@ -26,7 +28,7 @@ class PersonneController extends AbstractController
 
     private function annee(): Annee
     {
-        return $this->em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]) ?? throw $this->createNotFoundException('Aucune année de travail.');
+        return $this->annees->exiger();
     }
 
     /** Qui peut donner des droits : la modification sur au moins un périmètre, ou administrateur. */

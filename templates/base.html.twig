@@ -11,6 +11,7 @@
 </head>
 <body>
     {% block menu %}{% if app.user %}{% include '_menu.html.twig' %}{% endif %}{% endblock %}
+    {% if app.user and block('menu') is not empty %}{% set m = menu_principal(app.user) %}{% if m.autre_annee %}<p class="bandeau-annee">{{ m.annee_close ? 'Année close (' ~ m.annee ~ ') : lecture seule.' : 'Vous travaillez sur ' ~ m.annee ~ ", pas sur l'année en cours." }}</p>{% endif %}{% endif %}
     {% for message in app.flashes('erreur') %}<p class="message bloquant" role="alert">⛔ {{ message }}</p>{% endfor %}
     {% block body %}{% endblock %}
     <script src="{{ asset('js/menu.js') }}"></script>

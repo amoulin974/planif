@@ -11,6 +11,10 @@ class TypeSalle
     #[ORM\Id, ORM\GeneratedValue, ORM\Column]
     private ?int $id = null;
 
+    /** referentiel_desactive : n'est plus proposé, les années où il a servi le gardent */
+    #[ORM\Column]
+    private bool $desactive = false;
+
     public function __construct(
         #[ORM\Column(length: 40)]
         private string $nom,
@@ -28,4 +32,9 @@ class TypeSalle
     public function getNom(): string { return $this->nom; }
     public function getNomCourt(): string { return $this->nomCourt; }
     public function getCodeHyperplanning(): ?string { return $this->codeHyperplanning; }
+    public function isDesactive(): bool { return $this->desactive; }
+    public function setDesactive(bool $v): static { $this->desactive = $v; return $this; }
+    public function setNom(string $n): static { $this->nom = $n; return $this; }
+    public function setNomCourt(string $n): static { $this->nomCourt = $n; return $this; }
+    public function setCodeHyperplanning(?string $c): static { $this->codeHyperplanning = $c; return $this; }
 }

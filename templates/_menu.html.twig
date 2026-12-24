@@ -12,15 +12,15 @@
         {% else %}
         <li class="mp-volet"><button type="button" class="mp-lien{{ e.ici ? ' ici' }}" aria-expanded="false" aria-controls="mp-s-{{ e.id }}"><span class="mp-txt" data-t="{{ e.libelle }}">{{ e.libelle }}</span>{% if e.ici %}<span class="mp-sr"> (rubrique actuelle)</span>{% endif %} <span class="mp-fleche" aria-hidden="true">▾</span></button>
             <ul class="mp-sous" id="mp-s-{{ e.id }}" hidden>
-            {% for s in e.sous %}<li><a href="{{ s.url }}"{% if s.ici %} aria-current="page" class="ici"{% endif %}>{{ s.libelle }}</a></li>{% endfor %}
+            {% for s in e.sous %}{% if s.groupe and s.groupe != (loop.first ? '' : e.sous[loop.index0 - 1].groupe) %}<li class="mp-groupe" role="presentation">{{ s.groupe }}</li>{% endif %}<li><a href="{{ s.url }}"{% if s.ici %} aria-current="page" class="ici"{% endif %}>{{ s.libelle }}</a></li>{% endfor %}
             </ul></li>
         {% endif %}
     {% endfor %}
     </ul>
     <div class="mp-droite">
         {% if m.annee %}
-            {% if m.changer_annee %}<a class="mp-annee" href="{{ m.changer_annee }}">{{ m.annee }}<span class="mp-sr"> : changer d'année</span></a>
-            {% else %}<span class="mp-annee texte" title="Année de travail">{{ m.annee }}</span>{% endif %}
+            {% if m.changer_annee %}<a class="mp-annee{{ m.autre_annee ? ' autre' }}" href="{{ m.changer_annee }}">{{ m.annee }}{{ m.autre_annee ? ' · autre année' }}<span class="mp-sr"> : changer d'année</span></a>
+            {% else %}<span class="mp-annee texte{{ m.autre_annee ? ' autre' }}" title="Année de travail">{{ m.annee }}{{ m.autre_annee ? ' · autre année' }}</span>{% endif %}
         {% endif %}
         {% if demo %}<span class="mp-demo" title="Données et connexion de démonstration">démonstration</span>{% endif %}
         <div class="mp-volet mp-perso"><button type="button" class="mp-lien" aria-expanded="false" aria-controls="mp-s-perso" title="{{ app.user.nomComplet }}"><span class="mp-initiales" aria-hidden="true">{{ app.user.prenom|first }}{{ app.user.nom|first }}</span><span class="mp-nom">{{ app.user.nomComplet }}</span> <span class="mp-fleche" aria-hidden="true">▾</span></button>

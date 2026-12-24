@@ -45,7 +45,7 @@ class FormationsTest extends AvecDonneesDeDemo
         $this->connecter('dleroy');
         $this->client->request('GET', '/formations');
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('#mp-s-admin a[aria-current="page"]', 'Formations');
+        self::assertSelectorTextContains('#mp a[aria-current="page"]', 'Liste des formations');
         self::assertResponseIsSuccessful();
         $this->connecter('jnoel'); // aucun droit
         $this->client->request('GET', '/formations');

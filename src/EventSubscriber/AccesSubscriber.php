@@ -2,10 +2,9 @@
 
 namespace App\EventSubscriber;
 
-use App\Entity\Annee;
 use App\Entity\Personne;
+use App\Service\AnneeTravail;
 use App\Service\Droits;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -25,7 +24,7 @@ final class AccesSubscriber implements EventSubscriberInterface
     public function __construct(
         private readonly Security $security,
         private readonly Droits $droits,
-        private readonly EntityManagerInterface $em,
+        private readonly AnneeTravail $annees,
         private readonly UrlGeneratorInterface $urls,
     ) {
     }
@@ -43,7 +42,7 @@ final class AccesSubscriber implements EventSubscriberInterface
             return;
         }
         $moi = $this->security->getUser();
-        $annee = $this->em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]);
+        $annee = $this->annees->courante();
         if (!$moi instanceof Personne || !$annee || $this->droits->aUnAcces($moi, $annee)) {
             return;
         }

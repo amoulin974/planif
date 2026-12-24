@@ -64,3 +64,6 @@ select, input { font: inherit; min-height: var(--pl-champ-hauteur); }
 .connexion-form .bouton { justify-self: start; }
 .connexion-mode .bouton[disabled] { color: var(--pl-texte-lecture-seule); background: var(--pl-fond-lecture-seule); cursor: not-allowed; }
 .connexion-demo-zone { border-style: dashed; }
+
+/* année de travail différente de l'année par défaut (11.1.3) : couleur et texte */
+.bandeau-annee { margin: 0; padding: var(--pl-espace-1) var(--pl-espace-4); background: var(--pl-annee-autre); color: #fff; font-size: var(--pl-police-taille-s); }

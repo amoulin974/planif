@@ -2,10 +2,9 @@
 
 namespace App\Twig;
 
-use App\Entity\Annee;
 use App\Entity\Personne;
+use App\Service\AnneeTravail;
 use App\Service\MenuPrincipal;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
@@ -16,7 +15,7 @@ final class MenuExtension extends AbstractExtension
     public function __construct(
         private readonly MenuPrincipal $menu,
         private readonly RequestStack $requetes,
-        private readonly EntityManagerInterface $em,
+        private readonly AnneeTravail $annees,
     ) {
     }
 
@@ -29,13 +28,15 @@ final class MenuExtension extends AbstractExtension
     public function menuPrincipal(Personne $p): array
     {
         $route = $this->requetes->getCurrentRequest()?->attributes->get('_route');
-        $annee = $this->em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]);
+        $annee = $this->annees->courante();
 
         return [
             'entrees' => $this->menu->entrees($p, $route),
             'accueil' => $this->menu->accueil($p),
             'responsable' => $this->menu->estResponsable($p),
             'annee' => $annee?->getCode(),
+            'autre_annee' => $annee && !$annee->isParDefaut(),
+            'annee_close' => (bool) $annee?->isClose(),
             'changer_annee' => $this->menu->changerAnnee($p),
             'aide' => $this->menu->aide(),
         ];

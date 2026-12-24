@@ -34,11 +34,11 @@ class ModuleController extends AbstractController
     }
 
     #[Route('/modules', name: 'modules', methods: ['GET'])]
-    public function liste(EntityManagerInterface $em, ListeModules $liste, FiltresListe $filtres): Response
+    public function liste(EntityManagerInterface $em, ListeModules $liste, FiltresListe $filtres, \App\Service\AnneeTravail $annees): Response
     {
         /** @var Personne $moi */
         $moi = $this->getUser();
-        $annee = $this->annee($em);
+        $annee = $annees->exiger();
         $options = $liste->options($annee);
         $composante = $em->getRepository(\App\Entity\Composante::class)->findOneBy([]);
         [$valeurs, $ecartees, $premiere] = $filtres->charger($moi, self::PAGE, $options, $composante?->isFiltreMesModulesParDefaut() ?? false);
@@ -172,10 +172,5 @@ class ModuleController extends AbstractController
         }
 
         return null;
-    }
-
-    private function annee(EntityManagerInterface $em): Annee
-    {
-        return $em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]) ?? throw $this->createNotFoundException('Aucune année par défaut.');
     }
 }

@@ -30,6 +30,10 @@ class Module
     #[ORM\Column(options: ['default' => 1])]
     private int $versionEntete = 1;
 
+    /** module_jumeau_de (3.2.2) : même élément, pour un autre public */
+    #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'SET NULL')]
+    private ?Module $jumeauDe = null;
+
     /** @var Collection<int, Promotion> */
     #[ORM\ManyToMany(targetEntity: Promotion::class)]
     #[ORM\JoinTable(name: 'module_promotion')]
@@ -113,4 +117,6 @@ class Module
 
         return false;
     }
+    public function getJumeauDe(): ?Module { return $this->jumeauDe; }
+    public function setJumeauDe(?Module $m): static { $this->jumeauDe = $m; return $this; }
 }

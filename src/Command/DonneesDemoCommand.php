@@ -5,25 +5,42 @@ namespace App\Command;
 use App\Entity\Affectation;
 use App\Entity\Annee;
 use App\Entity\CaseSeance;
+use App\Entity\ChoixMaquette;
+use App\Entity\Coefficient;
 use App\Entity\Composante;
 use App\Entity\Decoupage;
 use App\Entity\Departement;
+use App\Entity\ElementEtape;
 use App\Entity\ElementMaquette;
 use App\Entity\EnseignantModule;
+use App\Entity\Etape;
 use App\Entity\Formation;
 use App\Entity\Groupe;
+use App\Entity\Intervention;
+use App\Entity\Maquette;
 use App\Entity\Modification;
 use App\Entity\Module;
 use App\Entity\ModuleElement;
+use App\Entity\NombreSalles;
 use App\Entity\Personne;
+use App\Entity\PersonneAnnee;
 use App\Entity\Pole;
 use App\Entity\Promotion;
 use App\Entity\SemaineModule;
 use App\Entity\SemainePromotion;
+use App\Entity\Statut;
+use App\Entity\StatutAnnee;
+use App\Entity\TypeEnseignement;
 use App\Entity\TypeSalle;
 use App\Entity\TypeSeance;
+use App\Entity\Ue;
+use App\Entity\VolumeMaximal;
 use App\Enum\DomaineDroit;
+use App\Enum\EtatAnnee;
 use App\Enum\EtatPromotion;
+use App\Enum\GenreRattachement;
+use App\Enum\Modalite;
+use App\Enum\ModeSuivi;
 use App\Enum\NatureElement;
 use App\Enum\NatureSeance;
 use App\Enum\TypeFormation;
@@ -135,8 +152,10 @@ class DonneesDemoCommand extends Command
             $poles[$nom] = new Pole($but, $nom);
         }
         $poleLp = new Pole($lp, 'Développement');
-        $annee = new Annee('2026-2027', true);
-        array_map($em->persist(...), [$iut, $info, $but, $lp, ...array_values($poles), $poleLp, $annee, new Annee('2025-2026')]);
+        $annee = new Annee('2026-2027', true, new \DateTimeImmutable('2026-08-31'));
+        array_map($em->persist(...), [$iut, $info, $but, $lp, ...array_values($poles), $poleLp, $annee,
+            new Annee('2025-2026', false, new \DateTimeImmutable('2025-09-01'), 52, EtatAnnee::Close),
+            $suivante = new Annee('2027-2028', false, new \DateTimeImmutable('2027-08-30'), 52, EtatAnnee::EnPreparation)]);
 
         $salles = [];
         foreach ([['Amphi', 'Amphi', 'AMPHI'], ['TD', 'TD', 'TD'], ['TP', 'TP', 'TP'], ['TP double', 'TP dbl', 'TP2'], ['Pas de salle', '—', null]] as $i => [$nom, $court, $hp]) {
@@ -222,24 +241,122 @@ class DonneesDemoCommand extends Command
         $definir('S5 A FI', 'BUT Info S5 parcours A initial', $but, 'S5A-FI', 40, $decoupagesBut('S5A', 2, 40));
         $definir('LP DW FA', 'LP Développement web alternance', $lp, 'LPDW', 22, $decoupagesBut('LPDW', 1, 22), [45, 46, 47]);
 
-        // ---------- maquette ----------
-        $elements = [];
-        foreach ([
-            ['BUT Informatique 2022', 'R1.01', 'Initiation au développement', NatureElement::Ressource, ['CM' => 12, 'TD' => 30, 'TP' => 42], ['R101']],
-            ['BUT Informatique 2022', 'R1.03', "Introduction à l'architecture des ordinateurs", NatureElement::Ressource, ['CM' => 6, 'TD' => 12, 'TP' => 12], ['R103']],
-            ['BUT Informatique 2022', 'R1.08', 'Introduction à la gestion des organisations', NatureElement::Ressource, ['CM' => 9, 'TD' => 18], ['R108']],
-            ['BUT Informatique 2022', 'R3.01', 'Développement web', NatureElement::Ressource, ['CM' => 9, 'TD' => 18, 'TP' => 24], ['R301-FI', 'R301-FA', 'R301']],
-            ['BUT Informatique 2022', 'R3.04', 'Qualité de développement', NatureElement::Ressource, ['CM' => 6, 'TP' => 20], ['R304']],
-            ['BUT Informatique 2022', 'R3.07', 'SQL dans un langage de programmation', NatureElement::Ressource, ['TD' => 12, 'TP' => 12], ['R307']],
-            ['BUT Informatique 2022', 'R3.10', "Management des systèmes d'information", NatureElement::Ressource, ['CM' => 6, 'TD' => 15], ['R310']],
-            ['BUT Informatique 2022', 'R3.12', 'Cybersécurité', NatureElement::Ressource, ['TD' => 16], ['R312']],
-            ['BUT Informatique 2022', 'SAÉ3.01', "Développement d'une application", NatureElement::Sae, ['TD' => 20], ['SAE301']],
-            ['BUT Informatique 2022', 'R5.A.13', 'Économie durable et numérique', NatureElement::Ressource, ['CM' => 6, 'TD' => 12], ['R5A13']],
-            ['LP Développement web 2024', 'UE2', 'Programmation web', NatureElement::Ressource, ['TD' => 20, 'TP' => 22], ['LPDW-UE2', 'LPDW-UE2-ALT']],
-        ] as [$maq, $code, $lib, $nat, $h, $codes]) {
-            $em->persist($elements[$code] = (new ElementMaquette($maq, $code, $lib, $nat))->setHeures($h)->setCodesApogee($codes)
-                ->setFormation(str_starts_with($maq, 'LP') ? $lp : $but));
+        // ---------- maquettes : étapes, UE, éléments, heures et coefficients ----------
+        $mBut = (new Maquette($but, 'BUT Informatique 2022'))->setPremiereAnnee('2022-2023')->setParcours(['A', 'D'])->setCompetences(['Réaliser', 'Optimiser', 'Administrer', 'Gérer', 'Conduire', 'Collaborer']);
+        $mBut26 = (new Maquette($but, 'BUT Informatique 2026', 2))->setPremiereAnnee('2026-2027')->setParcours(['A', 'D'])->setCompetences($mBut->getCompetences());
+        $mLp = (new Maquette($lp, 'LP Développement web 2024'))->setPremiereAnnee('2024-2025');
+        $etape = static function (Maquette $m, string $lib, array $sem, ?string $parcours, Modalite $mod, string $code, int $effectif, array $groupes): Etape {
+            $e = (new Etape($m, $lib, $sem))->setCode($code)->setParcours($parcours)->setModalite($mod)->setPrevision($effectif)->setInscrits($effectif)
+                ->setVoies(match ($mod) { Modalite::Initial => ['etudiant', 'fc'], Modalite::Alternance => ['apprenti', 'pro'], default => ['etudiant', 'apprenti', 'pro', 'fc'] })
+                ->setGroupes(['CM' => 1, 'TD' => $groupes[0], 'TP' => $groupes[1]])->setRang(\count($m->getEtapes()));
+            foreach ($sem as $s) {
+                foreach (['Réaliser', 'Conduire'] as $i => $c) {
+                    $e->ajouterUe((new Ue($e, $s, "$s." . ($i + 1) . " $c"))->setCode('MXU' . $s . $i . $code)->setEcts(15)->setCompetence($c)->setRang($i));
+                }
+            }
+            $m->ajouterEtape($e);
+
+            return $e;
+        };
+        [$ini, $alt] = [Modalite::Initial, Modalite::Alternance];
+        $etapes = [
+            'S1' => $etape($mBut, 'BUT 1', [1, 2], null, $ini, 'MXV1', 84, [3, 6]),
+            'S3 A FI' => $etape($mBut, 'BUT 2 parcours A initial', [3, 4], 'A', $ini, 'MXV2A', 52, [2, 4]),
+            'S3 D FI' => $etape($mBut, 'BUT 2 parcours D initial', [3, 4], 'D', $ini, 'MXV2D', 24, [1, 2]),
+            'S3 A FA' => $etape($mBut, 'BUT 2 parcours A alternance', [3, 4], 'A', $alt, 'MXV2A', 20, [1, 2]),
+            'S3 D FA' => $etape($mBut, 'BUT 2 parcours D alternance', [3, 4], 'D', $alt, 'MXV2D', 18, [1, 2]),
+            'S5 A FI' => $etape($mBut, 'BUT 3 parcours A initial', [5, 6], 'A', $ini, 'MXV3A', 40, [2, 4]),
+            'LP' => $etape($mLp, 'LP Développement web', [5, 6], null, $alt, 'MXVLP', 22, [1, 2]),
+        ];
+        $etape($mBut26, 'BUT 1', [1, 2], null, $ini, 'MXW1', 84, [3, 6]);
+        foreach ($promos as $court => $p) {
+            $e = $etapes[$court] ?? $etapes[str_starts_with($court, 'LP') ? 'LP' : 'S1'];
+            $p->setEtape($e)->setSemestre($e->getSemestres()[0])->setModalite($e->getModalite());
         }
+        foreach ([1, 2, 3, 4, 5, 6] as $n) {
+            $em->persist(new ChoixMaquette($but, $annee, $n, $mBut));
+        }
+        foreach ([5, 6] as $n) {
+            $em->persist(new ChoixMaquette($lp, $annee, $n, $mLp));
+        }
+
+        $elements = [];
+        $s3 = ['S3 A FI', 'S3 D FI', 'S3 A FA', 'S3 D FA'];
+        // code, nom, nature, étapes, semestre, heures, code Apogée (ou codes : initial, alternance, commun)
+        foreach ([
+            [$mBut, 'R1.01', 'Initiation au développement', NatureElement::Ressource, ['S1'], 1, ['CM' => 12, 'TD' => 30, 'TP' => 42], ['R101']],
+            [$mBut, 'R1.03', "Introduction à l'architecture des ordinateurs", NatureElement::Ressource, ['S1'], 1, ['CM' => 6, 'TD' => 12, 'TP' => 12], ['R103']],
+            [$mBut, 'R1.08', 'Introduction à la gestion des organisations', NatureElement::Ressource, ['S1'], 1, ['CM' => 9, 'TD' => 18], ['R108']],
+            [$mBut, 'R3.01', 'Développement web', NatureElement::Ressource, $s3, 3, ['CM' => 9, 'TD' => 18, 'TP' => 24], ['R301-FI', 'R301-FA', 'R301']],
+            [$mBut, 'R3.04', 'Qualité de développement', NatureElement::Ressource, $s3, 3, ['CM' => 6, 'TP' => 20], ['R304']],
+            [$mBut, 'R3.07', 'SQL dans un langage de programmation', NatureElement::Ressource, $s3, 3, ['TD' => 12, 'TP' => 12], ['R307']],
+            [$mBut, 'R3.10', "Management des systèmes d'information", NatureElement::Ressource, $s3, 3, ['CM' => 6, 'TD' => 15], ['R310']],
+            [$mBut, 'R3.12', 'Cybersécurité', NatureElement::Ressource, ['S3 A FI', 'S3 A FA'], 3, ['TD' => 16], ['R312']],
+            [$mBut, 'SAÉ3.01', "Développement d'une application", NatureElement::Sae, $s3, 3, ['TD' => 20], ['SAE301']],
+            [$mBut, 'R5.A.13', 'Économie durable et numérique', NatureElement::Ressource, ['S5 A FI'], 5, ['CM' => 6, 'TD' => 12], ['R5A13']],
+            [$mLp, 'UE2', 'Programmation web', NatureElement::Ressource, ['LP'], 5, ['TD' => 20, 'TP' => 22], ['LPDW-UE2', null, 'LPDW-UE2-ALT']],
+        ] as [$maq, $code, $lib, $nat, $dans, $semestre, $h, $codes]) {
+            $el = (new ElementMaquette($maq, $code, $lib, $nat))->setCodeCommun($codes[2] ?? null)->setTeds('R5.A.13' === $code)->setRang(\count($maq->getElements()));
+            foreach ($dans as $k) {
+                $e = $etapes[$k];
+                $x = (new ElementEtape($el, $e, $semestre))->setHeures($h)->setSectionCnu('27')->setRang($el->getRang())
+                    ->setCodeApogee($maq === $mBut && $e->getModalite() === $alt ? ($codes[1] ?? $codes[0]) : $codes[0]);
+                $el->ajouterEtape($x);
+                $e->ajouterElement($x);
+            }
+            // le CM est commun aux deux parcours de l'initial, porté par le parcours A
+            if (isset($h['CM']) && \in_array('S3 D FI', $dans, true)) {
+                $el->setTypesCommuns(['CM'])->setEtapePorteuse($etapes['S3 A FI']);
+                foreach (['S3 A FI', 'S3 D FI'] as $k) {
+                    $el->dans($etapes[$k])->setPartage(true);
+                }
+            }
+            $maq->ajouterElement($el);
+            $elements[$code] = $el;
+        }
+        foreach ($etapes as $k => $e) {
+            foreach ($e->getSemestres() as $semestre) {
+                $el = (new ElementMaquette($e->getMaquette(), null, 'Encadrement pédagogique (projet)', NatureElement::Projet))->setHorsUe(true)->setModeSuivi(ModeSuivi::Forfait)->setRang(99);
+                $el->ajouterEtape($x = (new ElementEtape($el, $e, $semestre))->setHeures(['suivi' => 40]));
+                $e->ajouterElement($x);
+                $e->getMaquette()->ajouterElement($el);
+                // coefficients : chaque UE fait 100
+                $l = $e->getElements()->filter(static fn (ElementEtape $x) => !$x->getElement()->isHorsUe() && $x->getSemestre() === $semestre)->getValues();
+                foreach ($e->getUes() as $ue) {
+                    foreach ($ue->getSemestre() === $semestre ? $l : [] as $i => $x) {
+                        $c = new Coefficient($ue, $x, (string) (intdiv(100, \count($l)) + (0 === $i ? 100 % \count($l) : 0)));
+                        $ue->ajouterCoefficient($c);
+                        $x->ajouterCoefficient($c);
+                    }
+                }
+            }
+        }
+        array_map($em->persist(...), [$mBut, $mBut26, $mLp]);
+
+        // ---------- référentiels, statuts et enseignants de l'année ----------
+        $statuts = [];
+        foreach ([['Enseignant du second degré', true, 384, 768], ['Enseignant-chercheur', true, 192, 384], ['Contractuel', true, 384, null], ['Vacataire', false, 0, 187]] as $i => [$nom, $permanent, $obligation, $plafond]) {
+            $em->persist($statuts[$i] = (new Statut($nom))->setPermanent($permanent)->setRang($i));
+            foreach ([$annee, $suivante] as $a) {
+                $em->persist((new StatutAnnee($statuts[$i], $a, (string) $obligation))->setPlafond($plafond));
+            }
+        }
+        $te = [];
+        foreach ([[NatureSeance::CM, [1.5]], [NatureSeance::TD, [1.5, 2]], [NatureSeance::TP, [3, 1.5]], [NatureSeance::Controle, [1.5, 1]]] as [$n, $durees]) {
+            $em->persist($te[$n->value] = (new TypeEnseignement($n))->setDurees($durees));
+        }
+        $te[NatureSeance::Controle->value]->setRegroupeAvec($te[NatureSeance::CM->value]);
+        $em->flush(); // les clés des nœuds demandent des identifiants
+        foreach (['Amphi' => 2, 'TD' => 8, 'TP' => 6] as $nom => $n) {
+            $em->persist(new NombreSalles($salles[$nom], $annee, 'cmp-' . $iut->getId(), $n));
+        }
+        $em->persist(new VolumeMaximal($annee, 'cmp-' . $iut->getId(), '33'));
+        foreach (['adurand' => 0, 'bmartin' => 1, 'cpetit' => 0, 'dleroy' => 0, 'emoreau' => 2, 'fgarnier' => 1, 'groux' => 3, 'hfournier' => 0] as $login => $i) {
+            $em->persist((new PersonneAnnee($pers[$login], $annee))->setStatut($statuts[$i])->setDecharge('dleroy' === $login ? 96 : 0)->setMotifDecharge('dleroy' === $login ? 'responsabilité du département' : null)
+                ->setRattachement(GenreRattachement::Gere)->setComposante($iut)->setDepartement('hfournier' === $login ? $gea : $info));
+            $em->persist(new Intervention($pers[$login], $but, $annee));
+        }
+        $em->persist(new Intervention($pers['cpetit'], $lp, $annee));
 
         // ---------- modules ----------
         $module = function (string $code, string $usuel, string $edt, string $pole, array $promotions, array $types, array $enseignants, Formation $porteuse = null, array $autres = []) use ($annee, $but, $poles, $promos, $elements, $pers, $salles, $em): Module {

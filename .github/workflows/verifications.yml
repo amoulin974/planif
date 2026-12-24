@@ -33,11 +33,11 @@ jobs:
       # base de la production (MariaDB 11.4) ; les tests PHPUnit, eux, utilisent SQLite (.env.test)
       MARIADB_URL: mysql://root:ci@127.0.0.1:3306/planif?serverVersion=11.4.0-MariaDB&charset=utf8mb4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: intl, pdo_mysql, pdo_sqlite
+          extensions: intl, pdo_mysql, pdo_sqlite, zip
           coverage: none
           tools: composer:v2
       - name: Dépendances (versions du composer.lock)
@@ -61,16 +61,16 @@ jobs:
     needs: serveur
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: intl, pdo_sqlite
+          extensions: intl, pdo_sqlite, zip
           coverage: none
           tools: composer:v2
       - name: Dépendances PHP
         run: composer install --no-interaction --no-progress --prefer-dist
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Playwright et Chromium

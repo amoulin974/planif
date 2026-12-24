@@ -3,8 +3,7 @@
 
 def test_donner_des_droits_a_une_personne(ouvrir):
     page = ouvrir('dleroy')
-    page.click('#mp button:has-text("Administration")')
-    page.click('#mp-s-admin a:has-text("Gérer les droits")')
+    page.goto(page.url.split('/modules')[0] + '/personnes')
     page.click('table a:has-text("Noël Jeanne")')
     page.wait_for_selector('#racine .pe-ligne')
     # pas encore de droit : le département Informatique est modifiable, l'IUT non

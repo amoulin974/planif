@@ -12,6 +12,8 @@ use Symfony\Component\Security\Core\User\UserInterface;
  */
 #[ORM\Entity]
 #[ORM\UniqueConstraint(columns: ['login_cas'])]
+#[ORM\UniqueConstraint(columns: ['identifiant_rh'])]
+#[ORM\UniqueConstraint(columns: ['code_hyperplanning'])]
 class Personne implements UserInterface, PasswordAuthenticatedUserInterface
 {
     #[ORM\Id, ORM\GeneratedValue, ORM\Column]
@@ -30,9 +32,21 @@ class Personne implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $motDePasse = null;
 
+    /** identifiant_rh : obligatoire pour une personne sans compte CAS (1.4.3) */
+    #[ORM\Column(length: 30, nullable: true)]
+    private ?string $identifiantRh = null;
+
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $telephone = null;
+
+    /** code_hyperplanning_personne : un seul, pour toutes les années */
+    #[ORM\Column(length: 30, nullable: true)]
+    private ?string $codeHyperplanning = null;
+
     public function __construct(
-        #[ORM\Column(length: 50)]
-        private string $loginCas,
+        /** Vide pour un vacataire extérieur sans compte : il ne se connecte pas (1.4.3) */
+        #[ORM\Column(length: 50, nullable: true)]
+        private ?string $loginCas,
         #[ORM\Column(length: 80)]
         private string $prenom,
         #[ORM\Column(length: 80)]
@@ -41,9 +55,17 @@ class Personne implements UserInterface, PasswordAuthenticatedUserInterface
     }
 
     public function getId(): ?int { return $this->id; }
-    public function getLoginCas(): string { return $this->loginCas; }
+    public function getLoginCas(): ?string { return $this->loginCas; }
     public function getPrenom(): string { return $this->prenom; }
     public function getNom(): string { return $this->nom; }
+    public function setPrenom(string $v): static { $this->prenom = $v; return $this; }
+    public function setNom(string $v): static { $this->nom = $v; return $this; }
+    public function getIdentifiantRh(): ?string { return $this->identifiantRh; }
+    public function setIdentifiantRh(?string $v): static { $this->identifiantRh = $v; return $this; }
+    public function getTelephone(): ?string { return $this->telephone; }
+    public function setTelephone(?string $v): static { $this->telephone = $v; return $this; }
+    public function getCodeHyperplanning(): ?string { return $this->codeHyperplanning; }
+    public function setCodeHyperplanning(?string $v): static { $this->codeHyperplanning = $v; return $this; }
     /** « A. Durand » : nom court des en-têtes de la grille */
     public function getNomCourt(): string { return mb_substr($this->prenom, 0, 1) . '. ' . $this->nom; }
     public function getNomComplet(): string { return $this->prenom . ' ' . $this->nom; }
@@ -55,7 +77,7 @@ class Personne implements UserInterface, PasswordAuthenticatedUserInterface
     public function setMotDePasse(?string $empreinte): static { $this->motDePasse = $empreinte; return $this; }
     public function setDerniereConnexion(\DateTimeImmutable $d): static { $this->derniereConnexion = $d; return $this; }
 
-    public function getUserIdentifier(): string { return $this->loginCas; }
+    public function getUserIdentifier(): string { return $this->loginCas ?? throw new \LogicException('Personne sans compte.'); }
     public function getRoles(): array { return $this->administrateur ? ['ROLE_USER', 'ROLE_ADMIN'] : ['ROLE_USER']; }
     public function eraseCredentials(): void {}
 }

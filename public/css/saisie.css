@@ -1,0 +1,57 @@
+/* Saisie dans un tableau, panneaux et messages (en-*), communs aux écrans de l'itération 3 ; repris du wireframe « Enseignants » de l'analyse. Complète module.css et liste-modules.css. */
+.en #titre:focus { outline: none; }
+.en .pm-etat { margin-left: auto; }
+.en-actions { display: inline-flex; flex-wrap: wrap; gap: var(--pl-espace-2); }
+.en-note { margin: var(--pl-espace-2) 0; }
+.en .en-case { font-weight: var(--pl-police-graisse-normale); }
+.en .lm-table thead th { padding: 6px var(--pl-espace-2); }
+.en .lm-table tbody th, .en .lm-table tbody td { height: 36px; padding: 2px var(--pl-espace-2); border-bottom: 1px solid var(--pl-trait-fin); text-align: left; font-weight: var(--pl-police-graisse-normale); vertical-align: middle; white-space: nowrap; }
+.en .lm-table .en-d { text-align: right; font-variant-numeric: tabular-nums; }
+.en .lm-table tbody th strong { font-weight: var(--pl-police-graisse-moyenne); }
+.en .lm-table code { color: var(--pl-texte-2); }
+.en .lm-table tbody tr:hover > * { background: var(--pl-survol); }
+.en .lm-table tbody tr:focus-within > * { background: var(--pl-accent-fond); }
+.en .lm-table input, .en .lm-table select, .en-panneau input:not([type=checkbox]), .en-panneau select { font: inherit; min-height: 28px; padding: 0 6px; border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); background: var(--pl-surface); color: var(--pl-texte); }
+.en .lm-table input, .en .lm-table select { border-color: var(--pl-trait-fin); }
+.en .lm-table input:hover, .en .lm-table select:hover { border-color: var(--pl-trait-bloc); }
+.en .lm-table input:focus-visible, .en .lm-table select:focus-visible, .en-panneau input:focus-visible, .en-panneau select:focus-visible { outline: none; border-color: var(--pl-accent); box-shadow: var(--pl-focus-anneau); }
+.en .lm-table .en-manque { border-color: var(--pl-attention); background: var(--pl-attention-fond); }
+.en-h { width: 52px; text-align: right; } .en-motif { width: 150px; } .en-hp { width: 116px; }
+.en .lm-table select { max-width: 210px; }
+.en-err { color: var(--pl-bloquant); }
+/* ajouter, créer, reprendre */
+.en-panneau { margin: var(--pl-espace-2) 0; padding: var(--pl-espace-3) var(--pl-espace-4); background: var(--pl-surface); border: 1px solid var(--pl-accent); border-radius: var(--pl-rayon-m); font-size: var(--pl-police-taille-s); }
+.en-panneau h2 { margin: 0; font-size: var(--pl-police-taille-m); }
+.en-tete { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--pl-espace-2); }
+.en-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pl-espace-2) var(--pl-espace-4); }
+.en-cherche input[type=search] { margin-left: var(--pl-espace-1); width: 300px; }
+.en-res { margin: var(--pl-espace-2) 0; padding: 0; list-style: none; max-height: min(50vh, 400px); overflow: auto; }
+.en-res li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pl-espace-1) var(--pl-espace-3); min-height: 36px; border-top: 1px solid var(--pl-trait-fin); }
+.en-res li > :last-child:not(:first-child) { margin-left: auto; }
+.en-champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--pl-espace-2) var(--pl-espace-4); margin: var(--pl-espace-2) 0; }
+.en-champs label { display: grid; align-content: start; gap: 2px; font-weight: var(--pl-police-graisse-moyenne); }
+.en-aide { font-weight: var(--pl-police-graisse-normale); color: var(--pl-texte-2); }
+.en-coche { display: inline-flex; align-items: center; gap: var(--pl-espace-2); min-height: 32px; }
+.en-detail { padding: var(--pl-espace-2) 0; white-space: normal; display: flex; flex-wrap: wrap; align-items: center; gap: var(--pl-espace-2); }
+.en .en-lecture tbody td { white-space: normal; }
+.en .pm-etat[hidden], .en .lm-filtres[hidden], .en .lm-actifs[hidden], .en-ligne[hidden] { display: none; }
+/* version 2 : colonnes fixes, fiche, messages sous la ligne */
+.en .lm-boite { scroll-padding-top: 40px; }
+.en .lm-table { table-layout: fixed; min-width: 1180px; }
+.en .lm-table:not(.en-lecture) th:nth-child(1) { width: 17.5%; } .en .lm-table:not(.en-lecture) th:nth-child(2) { width: 18%; } .en .lm-table:not(.en-lecture) th:nth-child(3) { width: 19%; }
+.en .lm-table:not(.en-lecture) th:nth-child(4) { width: 17.5%; } .en .lm-table:not(.en-lecture) th:nth-child(5) { width: 11%; } .en .lm-table:not(.en-lecture) th:nth-child(6) { width: 6.5%; } .en .lm-table:not(.en-lecture) th:nth-child(8) { width: 40px; }
+.en .lm-table tbody th { white-space: normal; }
+.en .lm-table select { width: 100%; } .en .lm-table .en-motif { width: calc(100% - 78px); } .en-hp { width: 100%; }
+.en .en-motif[hidden] { display: none; }
+.en .lm-table .en-h { border-color: var(--pl-trait-bloc); }
+.en .lm-table [aria-invalid] { border-color: var(--pl-bloquant); box-shadow: 0 0 0 1px var(--pl-bloquant); }
+.en .en-manque::placeholder { color: var(--pl-attention); opacity: 1; }
+.en-nom { padding: 0; min-height: var(--pl-grille-cible-min); font: inherit; color: var(--pl-texte); border: 0; background: none; cursor: pointer; text-align: left; } .en-nom:hover, .en-nom:focus-visible { color: var(--pl-accent); text-decoration: underline; }
+.en-autre { display: block; font-size: var(--pl-police-taille-xs); color: var(--pl-texte-2); }
+.en-compteur { font: inherit; font-size: var(--pl-police-taille-s); min-height: var(--pl-grille-cible-min); cursor: pointer; }
+.en-panneau input:not([type=checkbox]), .en-panneau select { width: 100%; min-width: 0; font-weight: var(--pl-police-graisse-normale); } .en-cherche input[type=search] { width: 300px; } .en-panneau input[readonly] { background: var(--pl-fond-lecture-seule); color: var(--pl-texte-lecture-seule); }
+.en-panneau h2 { font-size: var(--pl-police-taille-l); }
+.en-doute { padding: var(--pl-espace-2) var(--pl-espace-3); color: var(--pl-attention); background: var(--pl-attention-fond); border: 1px solid var(--pl-attention); border-radius: var(--pl-rayon-s); } .en-doute p { margin: 0; } .en-doute .en-res { color: var(--pl-texte); }
+.en-reprise li { gap: 0; } .en-reprise label { width: 240px; } .en .en-reprise li > :last-child { margin-left: 0; }
+.en .lm-table:not(.en-lecture) select { padding: 0 2px; }
+.en #message { margin-bottom: var(--pl-espace-2); }

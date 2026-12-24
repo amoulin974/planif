@@ -13,9 +13,7 @@ def enregistre(page):
 
 def test_modifier_puis_retrouver(ouvrir):
     page = ouvrir('dleroy')
-    page.click('#mp button:has-text("Administration")')
-    page.click('#mp-s-admin a:has-text("Formations")')
-    page.wait_for_selector('#arbre .fo-nom')
+    aller(page)
     # le département est à la racine : pas de droit sur la composante
     assert page.locator('#arbre .fo-nom').first.inner_text() == 'Département Informatique'
     page.click('#arbre [data-n]:has-text("LP Développement web")')

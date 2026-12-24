@@ -4,9 +4,9 @@ namespace App\Controller;
 
 use App\Entity\Annee;
 use App\Entity\Personne;
+use App\Service\AnneeTravail;
 use App\Service\Organisation;
 use App\Service\Refus;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -16,7 +16,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /** Administration › Formations : composantes, départements et formations (UC-13, UC-14). */
 class FormationController extends AbstractController
 {
-    public function __construct(private readonly EntityManagerInterface $em, private readonly Organisation $organisation)
+    public function __construct(private readonly AnneeTravail $annees, private readonly Organisation $organisation)
     {
     }
 
@@ -78,6 +78,6 @@ class FormationController extends AbstractController
 
     private function annee(): Annee
     {
-        return $this->em->getRepository(Annee::class)->findOneBy(['parDefaut' => true]) ?? throw $this->createNotFoundException('Aucune année de travail.');
+        return $this->annees->exiger();
     }
 }

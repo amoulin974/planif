@@ -73,6 +73,16 @@ Sur le serveur de l'IUT, la planif tourne avec Docker Compose : le service `app
 - La liste des modules ne montre que les modules visibles ; l'écran d'un module et ses appels JSON répondent 403 hors des droits.
 - `AccesSubscriber` : une personne sans droit ni module pour l'année est renvoyée vers `/pas-encore-acces` (0.1.2), qui liste les responsables de département (`Departement.responsable`, rôle de contact, 0.3.8).
 
+## Modèle de l'itération 3
+
+- **Maquette** : `Maquette` › `Etape` (VET : semestres, parcours, modalité, groupes, voies d'accès) › `Ue`. Un `ElementMaquette` (numéro unique dans la maquette) est suivi par des étapes : `ElementEtape` porte son code Apogée, ses heures et ses groupes dans chacune, `Coefficient` le relie aux UE. Types communs : saisis chez `ElementMaquette::etapePorteuse`, lus ailleurs par `ElementEtape::getHeure()` ; `partage` dit quelles étapes suivent le partage. `ElementMaquette::getHeuresPour($codeApogee)` donne les heures comparées sur l'écran d'un module.
+- **Années** : `Annee` (premier lundi, nombre de semaines, état) ; `AnneeTravail` est la seule source de l'année des écrans : celle choisie pour la session, sinon l'année par défaut. Deux années peuvent se chevaucher (T2).
+- **Promotions** : `ChoixMaquette` (maquette d'un semestre pour une année), `Promotion::etape`. `VolumeMaximal` garde la valeur saisie à chaque niveau, `Promotion::volumeMaximal` le résultat de la cascade.
+- **Enseignants** : `PersonneAnnee` (statut, décharge, rattachement), `Intervention` (disponible dans une formation), `AvisDepartement`. Une personne sans compte CAS a un `identifiantRh` et ne se connecte pas.
+- **Référentiels** : `Statut` et `StatutAnnee`, `TypeEnseignement`, `TypeSalle`, `NombreSalles`, `Pole` ; `desactive` au lieu de supprimer.
+- **Clés des nœuds** : `cmp-1`, `dep-2`, `for-3` (`FicheDroits::cle`), `pro-4` pour une promotion.
+- **Navigateur** : `public/js/commun.js` (`PL`) porte les outils des écrans de configuration ; `saisie.css` et `iteration3.css` leur mise en page.
+
 ## Formations et organisation (UC-13, UC-14)
 
 `Organisation` construit l'état de l'écran `/formations` selon les droits et enregistre : un champ à la fois (`POST /formations/champ`), la création (`/creer`), l'archivage (`/archiver`). Chaque réponse rend l'état à jour ; un refus (`Refus`) porte son statut, le champ en cause et, si besoin, un lien.

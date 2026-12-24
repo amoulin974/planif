@@ -24,7 +24,7 @@ class SemainePromotion
         #[ORM\Column]
         private bool $cours = true,
         /** Vacances, férié, semaine de rattrapages… */
-        #[ORM\Column(length: 120, nullable: true)]
+        #[ORM\Column(length: 255, nullable: true)]
         private ?string $note = null,
     ) {
     }
@@ -37,4 +37,9 @@ class SemainePromotion
     public function aCours(): bool { return $this->cours; }
     public function getNote(): ?string { return $this->note; }
     public function getPlafond(): float { return null !== $this->plafond ? (float) $this->plafond : $this->promotion->getVolumeMaximal(); }
+    public function setCours(bool $v): static { $this->cours = $v; return $this; }
+    public function setNote(?string $n): static { $this->note = $n; return $this; }
+    /** Plafond propre à la semaine, ou null */
+    public function getPlafondPropre(): ?float { return null === $this->plafond ? null : (float) $this->plafond; }
+    public function setPlafond(?float $v): static { $this->plafond = null === $v ? null : (string) $v; return $this; }
 }
