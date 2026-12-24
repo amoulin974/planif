@@ -14,6 +14,7 @@ use App\Entity\Promotion;
 use App\Entity\SemainePromotion;
 use App\Entity\VolumeMaximal;
 use App\Enum\CorrectionFerie;
+use App\Enum\EtatPromotion;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -51,7 +52,7 @@ class Calendrier
             $modif = $this->droits->surNoeud($moi, $a, $f, true);
             $ajouter(FicheDroits::cle($f), $f->getNom(), 'formation', $parent, $modif);
             foreach ($promos[$f->getId()] ?? [] as $p) {
-                $ajouter('pro-' . $p->getId(), $p->getLibelle(), 'promotion', FicheDroits::cle($f), $modif);
+                $ajouter('pro-' . $p->getId(), $p->getLibelle(), 'promotion', FicheDroits::cle($f), $modif && EtatPromotion::Verrouillee !== $p->getEtat());
             }
         };
         foreach ($repo(Composante::class)->findBy([], ['nom' => 'ASC']) as $c) {
@@ -340,6 +341,8 @@ class Calendrier
     {
         $this->exigerOuverte($a);
         $this->exiger($this->droits->surNoeud($moi, $a, $n instanceof Promotion ? $n->getFormation() : $n, true), 'Vous n\'avez pas la modification sur ce calendrier.');
+        // verrouillée (1.2.9) : figée pour tous ; elle suit quand même un volume maximal changé au-dessus, par la cascade
+        $this->exiger(!$n instanceof Promotion || EtatPromotion::Verrouillee !== $n->getEtat(), 'La planification de ' . self::nom($n) . ' est verrouillée : son calendrier ne se modifie plus.');
     }
 
     private function exigerFeries(Personne $moi, Annee $a): void

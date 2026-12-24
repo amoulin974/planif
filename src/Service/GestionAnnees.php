@@ -2,14 +2,11 @@
 
 namespace App\Service;
 
-use App\Entity\Affectation;
 use App\Entity\Annee;
 use App\Entity\Composante;
 use App\Entity\Modification;
-use App\Entity\Module;
 use App\Entity\NombreSalles;
 use App\Entity\Personne;
-use App\Entity\PersonneAnnee;
 use App\Entity\Promotion;
 use App\Entity\SemainePromotion;
 use App\Entity\StatutAnnee;
@@ -29,6 +26,8 @@ class GestionAnnees
     /** Au-delà, ce n'est plus un trou entre deux années mais une erreur de date */
     public const TROU_MAXIMAL = 4;
     public const SEMAINES = 52;
+    /** Paramètres de la composante copiés à l'ouverture */
+    private const REPRIS = [StatutAnnee::class, NombreSalles::class, VolumeMaximal::class];
 
     public function __construct(private readonly EntityManagerInterface $em, private readonly Droits $droits, private readonly AnneeTravail $travail)
     {
@@ -211,10 +210,16 @@ class GestionAnnees
             $a = $this->ouverte($code);
             $annees = $this->toutes();
             $this->exiger(end($annees) === $a && EtatAnnee::EnPreparation === $a->getEtat() && !$a->isParDefaut(), "$code ne peut plus être retirée.", 422);
-            foreach ([Promotion::class, Module::class, Affectation::class, PersonneAnnee::class] as $classe) {
-                $this->exiger(0 === $this->em->getRepository($classe)->count(['annee' => $a]), "$code est déjà utilisée : elle ne peut plus être retirée.", 422);
+            // la suppression emporterait tout ce qui est annuel : chaque table liée à une année compte, présente ou à venir.
+            // Les paramètres repris n'y comptent pas, mais les avoir modifiés laisse une trace au journal de l'année, qui compte.
+            foreach ($this->em->getMetadataFactory()->getAllMetadata() as $m) {
+                foreach (\in_array($m->getName(), self::REPRIS, true) ? [] : $m->getAssociationNames() as $champ) {
+                    if (Annee::class === $m->getAssociationTargetClass($champ)) {
+                        $this->exiger(0 === $this->em->getRepository($m->getName())->count([$champ => $a]), "$code est déjà utilisée : elle ne peut plus être retirée.", 422);
+                    }
+                }
             }
-            foreach ([StatutAnnee::class, NombreSalles::class, VolumeMaximal::class] as $classe) {
+            foreach (self::REPRIS as $classe) {
                 foreach ($this->em->getRepository($classe)->findBy(['annee' => $a]) as $x) {
                     $this->em->remove($x);
                 }
@@ -260,12 +265,17 @@ class GestionAnnees
                 throw new Refus(sprintf('%s doit commencer avant %s, le %s.', $code, $s->getCode(), $this->long($s->getPremierLundi())), 422, ['champ' => 'lundi']);
             }
             $anciens = $this->lundis($a);
+            $ajoutees = $this->suite($a)->modify('-' . $a->getSemainesAjoutees() . ' weeks'); // sans cours par défaut à partir d'ici
             $base = self::SEMAINES + $a->getSemainesAjoutees();
             $a->setPremierLundi($d)->setNombreSemaines($s ? max($base, $this->semainesEntre($d, $s->getPremierLundi())) : $base);
             $nouveaux = $this->lundis($a);
-            foreach ($this->em->getRepository(Promotion::class)->findBy(['annee' => $a]) as $promo) {
+            $reglees = [];
+            foreach ($this->em->getRepository(Promotion::class)->findBy(['annee' => $a], ['nomCourt' => 'ASC']) as $promo) {
                 foreach ($promo->getSemaines()->toArray() as $x) {
                     if (!isset($nouveaux[$x->getCle()])) {
+                        if ($x->aCours() !== ($x->getLundi() < $ajoutees) || $x->getNote() || null !== $x->getPlafondPropre()) {
+                            $reglees[$promo->getId()] = $promo->getNomCourt();
+                        }
                         $promo->getSemaines()->removeElement($x);
                     }
                 }
@@ -274,6 +284,9 @@ class GestionAnnees
                 foreach (array_diff_key($nouveaux, $anciens) as $l) {
                     $promo->ajouterSemaine(new SemainePromotion($promo, $l, !$finNormale || $l < $finNormale));
                 }
+            }
+            if ($reglees) { // jamais de perte silencieuse
+                throw new Refus(sprintf('Impossible : %s %s réglé sur des semaines qui sortiraient de %s (cours, plafond ou commentaire). Défaites-le d\'abord dans le calendrier de la promotion.', implode(', ', $reglees), \count($reglees) > 1 ? 'ont quelque chose de' : 'a quelque chose de', $code), 422, ['champ' => 'lundi']);
             }
             $this->noter($moi, 'ann-' . $a->getId(), $code, 'premierLundi', $actuel, $valeur);
 

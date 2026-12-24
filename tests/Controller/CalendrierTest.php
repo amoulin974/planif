@@ -69,6 +69,24 @@ class CalendrierTest extends AvecDonneesDeDemo
         self::assertSame(403, $volume($dep, '', '20')[0]);
     }
 
+    public function testPromotionVerrouilleeFigeeMaisSuitLaCascade(): void
+    {
+        $this->connecter('ilambert');
+        $p = $this->promo('S3 D FA'); // verrouillée
+        $cle = 'pro-' . $p->getId();
+        $avant = $p->getSemaines()->first()->getNote();
+        foreach (['volume' => ['lieu' => $cle, 'avant' => '', 'valeur' => '20'], 'commentaire' => ['lieu' => $cle, 'lundi' => '2026-08-31', 'avant' => (string) $avant, 'valeur' => 'x']] as $quoi => $corps) {
+            [$statut, $r] = $this->appel($quoi, $corps);
+            self::assertSame(403, $statut, $quoi);
+            self::assertStringContainsString('verrouillée', $r['erreur']);
+        }
+        self::assertSame($avant, $this->promo('S3 D FA')->getSemaines()->first()->getNote());
+        [$statut, $r] = $this->appel('volume', ['lieu' => $this->iut(), 'avant' => '33', 'valeur' => '30']);
+        self::assertSame(200, $statut);
+        self::assertSame(30.0, $this->promo('S3 D FA')->getVolumeMaximal());
+        self::assertFalse(array_column($r['etat']['lieux'], 'modif', 'cle')[$cle]);
+    }
+
     public function testFeriesCorriges(): void
     {
         $this->connecter('dleroy');
