@@ -1,0 +1,33 @@
+{% extends 'maquette_excel/_page.html.twig' %}
+
+{% set donnees = {mode: 'generer', urls: {generer: path('maquette_generer_fichier', {id: maquette.id})}} %}
+{% set niveaux = {bloquant: ['bloquant', '⛔', 'à corriger'], remplir: ['neutre', '○', 'à remplir'], attention: ['attention', '⚠', 'à vérifier']} %}
+
+{% block title %}Vérifier et générer — {{ maquette.nom }} — La planif{% endblock %}
+{% block fil %}Vérifier et générer{% endblock %}
+{% block titre %}Maquette {{ maquette.nom }}{% endblock %}
+
+{% block contenu %}
+<section class="mq-carte">
+    <div class="mq-tete"><h2>Vérifier et générer</h2><span class="pm-discret">Le fichier a un onglet par étape&nbsp;; chaque module y est répété dans les UE où il compte, avec ses heures une seule fois.</span></div>
+    {% if maquette.etapes is empty %}
+        <p>La maquette n'a pas encore d'étape&nbsp;: il n'y a rien à générer.</p>
+    {% else %}
+    <div class="mq-gen">
+        <button type="button" class="pm-btn pm-principal" data-a="generer"{{ pret and peutGenerer ? '' : ' disabled aria-describedby="gen-raison"' }}>Générer le fichier Excel de l'université</button>
+        <span id="gen-raison">{% if pret %}<span class="pm-pastille succes"><span aria-hidden="true">✓</span> prêt</span>{% else %}
+            {% for n in ['bloquant', 'remplir'] %}{% set k = controles|filter(c => c.niveau == n)|length %}{% if k %}<span class="pm-pastille {{ niveaux[n][0] }}"><span aria-hidden="true">{{ niveaux[n][1] }}</span> {{ k }} {{ niveaux[n][2] }}</span> {% endif %}{% endfor %} avant le fichier définitif.{% endif %}</span>
+        {% if not pret and peutGenerer %}<button type="button" class="pm-btn" data-a="generer">Générer un brouillon quand même</button>{% endif %}
+    </div>
+    {% if not peutGenerer %}<p class="pm-discret">Seules les personnes qui ont la modification sur la formation génèrent le fichier.</p>{% endif %}
+    <ul class="mq-verif">
+        {% for e in maquette.etapes %}
+            {% set l = controles|filter(c => c.etape == e.id) %}
+            <li><h2 class="mq-h3">{{ e.libelle }} {% if l|filter(c => c.niveau != 'attention') is empty %}<span class="pm-pastille succes"><span aria-hidden="true">✓</span> complet</span>{% endif %}</h2>
+                {% if l is not empty %}<ul class="mq-alertes">{% for c in l %}<li><span class="mq-ico {{ niveaux[c.niveau][0] }}" aria-hidden="true">{{ niveaux[c.niveau][1] }}</span><span class="pm-sr">{{ niveaux[c.niveau][2] }}</span> Semestre {{ c.semestre }}&nbsp;: <span class="typo">{{ c.niveau == 'remplir' ? 'à remplir, ' }}{{ c.texte }}</span></li>{% endfor %}</ul>{% endif %}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if lienMaquette %}<div class="mq-bas"><a class="pm-btn" href="{{ lienMaquette }}">← Revenir à la maquette</a></div>{% endif %}
+</section>
+{% endblock %}
