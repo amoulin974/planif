@@ -18,7 +18,7 @@ def but(page, semestre=None):
     aller(page, '/formations')
     page.click('#arbre [data-n]:has-text("BUT Informatique")')
     if semestre:
-        page.click('#arbre [data-plie^="for-"][aria-label*="BUT Informatique"]') if not page.locator(f'#arbre [data-n$="-{semestre}"]').count() else None
+        page.click('#arbre [data-plie^="for-"][aria-label*="BUT Informatique"]') if not page.locator(f'#arbre [data-n^="sem-"][data-n$="-{semestre}"]').count() else None
         page.click(f'#arbre [data-n^="sem-"][data-n$="-{semestre}"]')
 
 
@@ -180,3 +180,49 @@ def test_verrouillee_et_lecture_seule(ouvrir):
     assert 'Lecture seule' in lecteur.inner_text('#b-ro')
     assert lecteur.locator('#g-liste input, #g-liste [data-menu]').count() == 0
     assert not re.search(r' [:;?!»]', lecteur.inner_text('main'))
+
+
+def test_completer_une_promotion_sans_etape(ouvrir):
+    import sqlite3
+    from conftest import BASE
+    page = ouvrir('dleroy')
+    with sqlite3.connect(BASE) as cx:
+        cx.execute("UPDATE promotion SET etape_id = NULL WHERE nom_court IN ('S3 A FI', 'S5 A FI')")
+        cx.execute("UPDATE promotion SET semestre = NULL, modalite = NULL WHERE nom_court = 'S5 A FI'")
+    # en lot : complétée, pas recréée
+    but(page, 3)
+    page.click('[data-pa="depuis"]')
+    page.wait_for_selector('#f-depuis')
+    assert 'elle sera complétée' in texte(page, '#f-depuis') and texte(page, '[data-pa="lot"]') == 'Compléter 1 promotion'
+    page.click('[data-pa="lot"]')
+    attendre(page, '#message', 'complétée')
+    # dans le menu « … »
+    page.click('#arbre [data-n^="for-"]:has-text("BUT Informatique")')
+    ligne = 'tr[data-promo]:has-text("BUT Info S5 parcours A initial")'
+    assert 'étape' in texte(page, ligne)
+    page.click(f'{ligne} [data-menu]')
+    assert 'BUT 3 parcours A initial' in page.locator('[data-etape] option:checked').inner_text()
+    page.click('[data-pa="completer"]')
+    attendre(page, '#message', 'complétée')
+    page.click('[data-a="defaire"]')
+    attendre(page, '#message', 'Annulé')
+    # sur sa page
+    page.click(f'{ligne} a')
+    page.wait_for_selector('.pp-dec')
+    page.click('#o-identite')
+    page.click('#completer')
+    attendre(page, '#toast', 'complétée')
+    assert 'étape BUT 3 parcours A initial' in texte(page, '#p-identite') and page.locator('#completer').count() == 0
+    page.click('#defaire')
+    page.wait_for_selector('#completer')
+    assert not re.search(r' [:;?!»]', page.inner_text('main'))
+
+
+def test_annee_changee_dans_un_autre_onglet(ouvrir):
+    page = ouvrir('dleroy')
+    but(page)
+    page.evaluate("() => { window.fetch = ((f) => (u, o) => f(u, {...o, body: o.body.replace('2026-2027', '2025-2026')}))(window.fetch.bind(window)); }")
+    page.fill('tr[data-promo] .fo-eff >> nth=0', '99')
+    page.press('tr[data-promo] .fo-eff >> nth=0', 'Tab')
+    page.wait_for_selector('.fo-err')
+    assert 'Vous travaillez maintenant sur 2026-2027' in texte(page, '.fo-err')

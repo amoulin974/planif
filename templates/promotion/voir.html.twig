@@ -18,6 +18,7 @@
             <h1 id="titre" tabindex="-1">{{ etat.libelle }}</h1>
             <span class="pm-badge" title="Formation de la promotion">{{ etat.formation }}</span>
             {% if etat.maquette %}<span class="pm-badge" title="Maquette que suivent ses étudiants{{ etat.exception ? ', par exception' }}">Maquette {{ etat.maquette }}{{ etat.exception ? ' (exception)' }}</span>{% endif %}
+            {% if etat.etapes is not null %}<span class="pm-pastille attention">⚠ semestre et étape à choisir</span>{% endif %}
             <span class="pm-etat" id="etat" role="status"></span>
             <span id="etat-promo"></span>
             <label class="pp-etat-choix" id="etat-l">État <select id="etat-choix"><option value="ouverte">Ouverte</option><option value="fermée">Fermée</option></select></label>
@@ -43,6 +44,7 @@
             <dt>Parcours</dt><dd>{{ etat.parcours ?: 'commun à tous les parcours' }}</dd>
             <dt>Modalité</dt><dd>{{ etat.modalite ?: '—' }}</dd>
             <dt>Maquette suivie</dt><dd>{{ etat.maquette ?: '—' }}{{ etat.etape ? ', étape ' ~ etat.etape }} <span class="pm-discret">{{ etat.exception ? 'par exception, différente de celle du semestre' : 'choisie pour le semestre, dans la formation' }}</span></dd>
+            {% if etat.etapes is not null and not etat.lecture %}<dt><label for="i-etape">Semestre et étape</label></dt><dd>{% if etat.etapes %}<select id="i-etape"><option value="">à choisir</option>{% for e in etat.etapes %}<option value="{{ e.valeur }}"{{ e.propose ? ' selected' }}>{{ e.libelle }}</option>{% endfor %}</select> <button type="button" class="pm-btn pm-petit" id="completer">Compléter</button> <span class="pm-discret">parcours et modalité viennent de l'étape&nbsp;; groupes, semaines et modules restent</span>{% else %}<span class="pm-msg attention">⚠ Aucune étape libre&nbsp;: choisissez d'abord la maquette du semestre, dans la formation.</span>{% endif %}</dd>{% endif %}
             <dt><label for="i-libelle">Libellé</label></dt><dd><input id="i-libelle" data-i="libelle" type="text" maxlength="80" size="44"></dd>
             <dt><label for="i-court">Nom court</label></dt><dd><input id="i-court" data-i="nomCourt" type="text" maxlength="30" size="18"> <span class="pm-discret">dans la liste et l'écran des modules&nbsp;; unique dans l'année</span></dd>
             <dt><label for="i-eff">Effectif</label></dt><dd><input id="i-eff" data-i="effectif" type="text" inputmode="numeric" maxlength="5" class="pp-eff"></dd>

@@ -157,6 +157,7 @@ class DecoupagesPromotion
             throw new Refus('De 1 à ' . self::MAX_GROUPES . ' groupes, un de plus ou un de moins à la fois.');
         }
         $types = $this->types($d);
+        $this->exigerTypes($types);
         $effet = array_values(array_filter(array_map(fn (TypeSeance $t) => $this->effet($t, $p, $n), $types)));
         if ($effet && '1' !== ($c['confirme'] ?? '')) {
             throw new Refus('À confirmer.', 422, ['confirmer' => ['nombre' => $n, 'effet' => $effet]]);
@@ -181,6 +182,7 @@ class DecoupagesPromotion
     private function supprimer(Personne $moi, Promotion $p, Decoupage $d, bool $confirme): array
     {
         $types = $this->types($d);
+        $this->exigerTypes($types);
         if ($types && !$confirme) {
             throw new Refus('À confirmer.', 422, ['confirmer' => ['nombre' => 0, 'effet' => array_map(fn (TypeSeance $t) => $this->effet($t, $p, 0, true), $types)]]);
         }
@@ -291,9 +293,31 @@ class DecoupagesPromotion
             $l = $c->getGroupes();
             $n = null === $l ? null : array_map(static fn (string $x) => preg_match('/^(\d+):(.*)$/su', $x, $z) && $z[2] === $avant ? "$z[1]:$apres" : $x, $l);
             if ($n !== $l) {
+                $this->exigerTypes([$c->getTypeSeance()]);
                 $c->setGroupes($n);
             }
         }
+    }
+
+    /** @param list<TypeSeance> $types */
+    private function exigerTypes(array $types): void
+    {
+        $this->acces->exigerModules(array_map(static fn (TypeSeance $t) => $t->getModule(), $types));
+    }
+
+    /** Une séance a-t-elle été donnée à ce groupe, à la main, dans la grille d'un module ? */
+    private function choisi(Groupe $g): bool
+    {
+        $types = $this->types($g->getDecoupage());
+        foreach ($types ? $this->em->getRepository(CaseSeance::class)->findBy(['typeSeance' => $types]) : [] as $c) {
+            foreach ($c->getGroupes() ?? [] as $x) {
+                if (preg_replace('/^\d+:/', '', $x) === self::nomEnGrille($g)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** @param list<TypeSeance> $types */
@@ -362,12 +386,21 @@ class DecoupagesPromotion
             foreach ($avant['types'] as $id) {
                 $t = $this->em->find(TypeSeance::class, $id);
                 if ($t && !$t->decoupagePour($p) && $t->getModule()->getPromotions()->contains($p) && $t->getNature() === $d->getNature()) {
+                    $this->exigerTypes([$t]);
                     $t->choisirDecoupage($p, $d);
                     $this->prevenir([$t]);
                 }
             }
         } else {
             $l = self::groupes($d);
+            if (\count($l) !== \count($avant['groupes'])) {
+                $this->exigerTypes($this->types($d));
+            }
+            foreach (\array_slice($l, \count($avant['groupes'])) as $g) {
+                if ($this->choisi($g)) {
+                    throw new Refus('Des séances ont été données au groupe ' . $g->getLibelle() . ' depuis : rien n\'est annulé.', 409);
+                }
+            }
             foreach ($avant['groupes'] as $i => [$lib, $eff, $ids, $rang]) {
                 if ($g = $l[$i] ?? null) {
                     $nom = self::nomEnGrille($g);

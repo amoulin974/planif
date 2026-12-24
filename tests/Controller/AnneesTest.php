@@ -303,9 +303,9 @@ class AnneesTest extends AvecDonneesDeDemo
         foreach (['cases' => ['cases' => []], 'semaines' => ['semaines' => []], 'entete' => ['version' => $e['versionEntete']]] as $quoi => $corps) {
             self::assertSame(403, $this->json("/modules/{$m->getId()}/$quoi", $corps)[0], $quoi);
         }
-        self::assertSame(403, $this->json('/formations/creer', ['genre' => 'composante', 'nom' => 'x'])[0]);
-        self::assertSame(403, $this->json('/formations/champ', ['cle' => 'for-1', 'champ' => 'nom', 'avant' => '', 'valeur' => 'x'])[0]);
-        self::assertSame(403, $this->json('/formations/archiver', ['cle' => 'dep-1', 'archive' => '1'])[0]);
+        self::assertSame(403, $this->json('/formations/creer', ['annee' => '2026-2027', 'genre' => 'composante', 'nom' => 'x'])[0]);
+        self::assertSame(403, $this->json('/formations/champ', ['annee' => '2026-2027', 'cle' => 'for-1', 'champ' => 'nom', 'avant' => '', 'valeur' => 'x'])[0]);
+        self::assertSame(403, $this->json('/formations/archiver', ['annee' => '2026-2027', 'cle' => 'dep-1', 'archive' => '1'])[0]);
         self::assertSame(403, $this->json('/personnes/' . $this->personne('jnoel')->getId() . '/droits', ['lecture' => [], 'modif' => []])[0]);
         $iut = 'cmp-' . $this->iut()->getId();
         foreach (['volume' => ['lieu' => $iut, 'avant' => '33', 'valeur' => '30'], 'commentaire' => ['lieu' => $iut, 'lundi' => '2026-08-31', 'avant' => '', 'valeur' => 'x'], 'ferie' => ['date' => '2026-11-11', 'avant' => '1', 'valeur' => '0'], 'ferie/ajouter' => ['date' => '2026-12-24', 'nom' => 'x']] as $quoi => $corps) {

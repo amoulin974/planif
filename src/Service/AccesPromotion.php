@@ -5,6 +5,7 @@ namespace App\Service;
 use App\Entity\Annee;
 use App\Entity\Formation;
 use App\Entity\Modification;
+use App\Entity\Module;
 use App\Entity\Personne;
 use App\Entity\Promotion;
 use App\Enum\EtatPromotion;
@@ -52,6 +53,18 @@ class AccesPromotion
         }
     }
 
+    /** Un module commun dont une promotion est verrouillée ne change plus, même depuis une autre de ses promotions (1.2.9). @param iterable<Module> $modules */
+    public function exigerModules(iterable $modules): void
+    {
+        foreach ($modules as $m) {
+            foreach ($m->getPromotions() as $p) {
+                if (EtatPromotion::Verrouillee === $p->getEtat()) {
+                    throw new Refus('Impossible : le module « ' . $m->getNomUsuel() . ' » est aussi celui de ' . $p->getLibelle() . ', qui est verrouillée.', 403);
+                }
+            }
+        }
+    }
+
     public function promotion(string $id): Promotion
     {
         return (ctype_digit($id) ? $this->em->find(Promotion::class, (int) $id) : null) ?? throw new Refus('Cette promotion n\'existe plus : rechargez la page.', 404);
@@ -94,6 +107,9 @@ class AccesPromotion
         }
         if (mb_strlen($v) > $max) {
             throw new Refus("$quoi ne peut pas dépasser $max caractères.", 422, ['champ' => $champ]);
+        }
+        if (preg_match('/\p{Cc}/u', $v)) {
+            throw new Refus("$quoi contient un caractère invisible (tabulation, retour à la ligne).", 422, ['champ' => $champ]);
         }
 
         return $v;

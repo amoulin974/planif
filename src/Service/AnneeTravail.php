@@ -41,6 +41,15 @@ class AnneeTravail
         return $this->courante() ?? throw new NotFoundHttpException('Aucune année de travail.');
     }
 
+    /** Année changée dans un autre onglet : on n'écrit pas dans une année que l'écran ne montre pas. */
+    public function exigerAffichee(string $code): void
+    {
+        $a = $this->exiger();
+        if ($a->getCode() !== $code) {
+            throw new Refus('Vous travaillez maintenant sur ' . $a->getCode() . ' : rechargez la page.', 409);
+        }
+    }
+
     /** Ne vaut que pour la session (décidé le 29/11/2026). */
     public function choisir(Annee $a): void
     {

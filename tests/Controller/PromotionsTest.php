@@ -24,6 +24,12 @@ use App\Tests\AvecDonneesDeDemo;
 /** Promotions (UC-15) : maquette de chaque semestre, création, champs, état, suppression, découpages, calendrier, volume ; droits, conflits, annulation. */
 class PromotionsTest extends AvecDonneesDeDemo
 {
+    /** L'écran envoie l'année qu'il affiche. */
+    protected function json(string $url, array $corps, string $jeton = 'csrf-token'): array
+    {
+        return parent::json($url, $corps + ['annee' => '2026-2027'], $jeton);
+    }
+
     private function promo(string $court): ?Promotion
     {
         return $this->em()->getRepository(Promotion::class)->findOneBy(['nomCourt' => $court]);
@@ -248,13 +254,13 @@ class PromotionsTest extends AvecDonneesDeDemo
         $em->persist(new ChoixMaquette($this->but(), $suivante, 1, $this->maquette('BUT Informatique 2026')));
         $em->flush();
         $this->connecter('dleroy');
-        [$statut, $r] = $this->json('/promotions/maquette', ['reprendre' => '1', 'formation' => 'for-' . $this->but()->getId()]);
+        [$statut, $r] = $this->json('/promotions/maquette', ['annee' => '2027-2028', 'reprendre' => '1', 'formation' => 'for-' . $this->but()->getId()]);
         self::assertSame(200, $statut);
         self::assertStringContainsString('Choix de 2026-2027 repris', $r['message']);
         $f = $this->dansEtat($r);
         self::assertCount(6, $f['choix']);
         self::assertSame((string) $this->maquette('BUT Informatique 2026')->getId(), $f['choix']['1'], 'le choix déjà fait reste');
-        self::assertCount(1, $this->dansEtat($this->annuler($r)[1])['choix']);
+        self::assertCount(1, $this->dansEtat($this->json('/promotions/annuler', ['annee' => '2027-2028', 'jeton' => $r['annuler']])[1])['choix']);
     }
 
     // ---------- tableau ----------
@@ -430,6 +436,187 @@ class PromotionsTest extends AvecDonneesDeDemo
         self::assertSame(200, $this->json('/promotions/semaine', ['champ' => 'plafond', 'avant' => '', 'valeur' => '30'] + $c)[0]);
         self::assertSame(409, $this->json('/promotions/semaine', ['champ' => 'plafond', 'avant' => '', 'valeur' => '25'] + $c)[0]);
         self::assertSame(422, $this->json('/promotions/semaine', ['lundi' => '2030-01-07'] + $c)[0]);
+    }
+
+    // ---------- relecture du 24/12/2026 ----------
+
+    private function verrouiller(string $court): void
+    {
+        $this->promo($court)->setEtat(EtatPromotion::Verrouillee);
+        $this->em()->flush();
+    }
+
+    /** Un module commun dont une promotion est verrouillée ne change pas depuis une autre (1.2.9). */
+    public function testModuleCommunDUnePromotionVerrouillee(): void
+    {
+        $this->connecter('dleroy');
+        $p = $this->promo('S3 A FI');
+        $id = (string) $this->decoupage($p, 'TD')->getId();
+        // supprimé avant le verrou, l'annulation ne touche plus le module après
+        [, $supprime] = $this->decouper($p, ['action' => 'supprimer', 'decoupage' => (string) $this->decoupage($p, 'TP dangereux')->getId(), 'confirme' => '1']);
+        $this->verrouiller('S3 D FI');
+        foreach ([['action' => 'nombre', 'avant' => '2', 'valeur' => '3'], ['action' => 'supprimer']] as $c) {
+            [$statut, $r] = $this->decouper($p, $c + ['decoupage' => $id, 'confirme' => '1']);
+            self::assertSame(403, $statut);
+            self::assertMatchesRegularExpression('/le module « .+ » est aussi celui de BUT Info S3 parcours D initial, qui est verrouillée/', $r['erreur']);
+        }
+        self::assertSame(403, $this->annuler($supprime, $p)[0]);
+        self::assertSame(403, $this->json('/promotions/semaine', ['page' => (string) $p->getId(), 'lundi' => '2026-09-21', 'champ' => 'cours', 'avant' => '1', 'valeur' => '0', 'confirme' => '1'])[0]);
+        $this->em()->clear();
+        self::assertCount(2, $this->decoupage($this->promo('S3 A FI'), 'TD')->getGroupes());
+        // un découpage qu'aucun de ces modules n'utilise reste modifiable
+        self::assertSame(200, $this->decouper($p, ['action' => 'nombre', 'decoupage' => (string) $this->decoupage($p, 'Contrôle')->getId(), 'avant' => '1', 'valeur' => '2'])[0]);
+    }
+
+    public function testMaquetteEtModuleCommunVerrouille(): void
+    {
+        $em = $this->em();
+        [$m22, $but] = [$this->maquette('BUT Informatique 2022'), $this->but()];
+        $m = new Maquette($but, 'BUT Informatique 2028', 3);
+        $m->ajouterEtape((new Etape($m, 'BUT 2 A', [3, 4]))->setParcours('A')->setModalite(Modalite::Initial));
+        $ancien = $em->getRepository(ElementMaquette::class)->findOneBy(['maquette' => $m22, 'code' => 'R3.01']);
+        $m->ajouterElement((new ElementMaquette($m, 'R3.01', 'Développement web', $ancien->getNature()))->setCopieDe($ancien));
+        $em->persist($m);
+        $em->flush();
+        $this->verrouiller('S3 D FI');
+        $this->connecter('dleroy');
+        [$statut, $r] = $this->json('/promotions/maquette', ['id' => (string) $this->promo('S3 A FI')->getId(), 'avant' => '', 'valeur' => (string) $m->getId()]);
+        self::assertSame(403, $statut);
+        self::assertStringContainsString('BUT Info S3 parcours D initial, qui est verrouillée', $r['erreur']);
+        $this->em()->clear();
+        self::assertSame('BUT Informatique 2022', $this->promo('S3 A FI')->getMaquette()->getNom());
+    }
+
+    /** « Annuler » une création ne supprime pas ce que quelqu'un y a saisi depuis. */
+    public function testAnnulerUneCreationModifieeDepuis(): void
+    {
+        $gestes = [
+            'identifiant' => fn (Promotion $p) => $this->decouper($p, ['action' => 'ajouter', 'groupe' => (string) $p->getDecoupages()->first()->getGroupes()->first()->getId(), 'valeur' => 'S4A']),
+            'note' => fn (Promotion $p) => $this->json('/promotions/semaine', ['page' => (string) $p->getId(), 'lundi' => '2026-09-21', 'champ' => 'note', 'avant' => '', 'valeur' => 'Forum']),
+            'semaine' => fn (Promotion $p) => $this->json('/promotions/semaine', ['page' => (string) $p->getId(), 'lundi' => '2026-09-21', 'champ' => 'cours', 'avant' => '1', 'valeur' => '0']),
+            'volume' => fn (Promotion $p) => $this->champ($p, 'volume', '', '30'),
+            'découpage' => fn (Promotion $p) => $this->decouper($p, ['action' => 'creer', 'nom' => 'Projet', 'nature' => 'TD', 'nombre' => '1']),
+        ];
+        foreach ($gestes as $quoi => $geste) {
+            $this->connecter('dleroy');
+            [$statut, $cree] = $this->creer($this->ligne('BUT 2 parcours A initial', 4, 'S4'));
+            self::assertSame(200, $statut);
+            $p = $this->em()->find(Promotion::class, $cree['creees'][0]);
+            self::assertSame(200, $geste($p)[0], $quoi);
+            [$statut, $r] = $this->annuler($cree);
+            self::assertSame(409, $statut, $quoi);
+            self::assertStringContainsString('modifiée depuis sa création', $r['erreur']);
+            self::assertNotNull($this->em()->find(Promotion::class, $p->getId()), $quoi);
+            self::assertSame(200, $this->json('/promotions/supprimer', ['id' => (string) $p->getId()])[0]);
+        }
+    }
+
+    public function testLesAutresAnnulationsRespectentCeQuiASuivi(): void
+    {
+        $this->connecter('dleroy');
+        [$v22, $v26] = [(string) $this->maquette('BUT Informatique 2022')->getId(), (string) $this->maquette('BUT Informatique 2026')->getId()];
+        // maquette du semestre : une promotion créée depuis
+        [, $choix] = $this->choisir(2, $v22, $v26);
+        [$statut, $cree] = $this->creer($this->ligne('BUT 1', 2, 'S2'));
+        if (200 !== $statut) { // deux étapes « BUT 1 », une par maquette : celle de 2026
+            $e = $this->maquette('BUT Informatique 2026')->getEtapes()->first();
+            [$statut, $cree] = $this->creer(['etape' => (string) $e->getId()] + $this->ligne('BUT 1', 2, 'S2'));
+        }
+        self::assertSame(200, $statut);
+        self::assertSame(409, $this->annuler($choix)[0]);
+        // maquette par exception : le code Apogée d'un module changé depuis
+        [, $exc] = $this->json('/promotions/maquette', ['id' => (string) $this->promo('S1 FI')->getId(), 'avant' => '', 'valeur' => $v26]);
+        $this->module('Initiation au dév.')->getElements()->first()->setCodeApogee('AUTRE');
+        $this->em()->flush();
+        self::assertSame(409, $this->annuler($exc)[0]);
+        // groupe ajouté, puis choisi à la main dans la grille d'un module
+        $p = $this->promo('S3 A FI');
+        [, $plus] = $this->decouper($p, ['action' => 'nombre', 'decoupage' => (string) $this->decoupage($p, 'TP dangereux')->getId(), 'avant' => '4', 'valeur' => '5', 'confirme' => '1']);
+        $t = $this->em()->getRepository(TypeSeance::class)->findOneBy(['module' => $this->module('Dév web'), 'nature' => 'TP'], ['id' => 'ASC']);
+        $this->em()->getRepository(CaseSeance::class)->findOneBy(['typeSeance' => $t])->setGroupes(['1:TP5']);
+        $this->em()->flush();
+        [$statut, $r] = $this->annuler($plus, $p);
+        self::assertSame(409, $statut);
+        self::assertStringContainsString('groupe TP5', $r['erreur']);
+        // suppression : une promotion du même nom a été créée depuis
+        [, $sup] = $this->json('/promotions/supprimer', ['id' => (string) $cree['creees'][0]]);
+        self::assertSame(200, $this->champ($p, 'libelle', $p->getLibelle(), 'S2')[0]);
+        self::assertSame(409, $this->annuler($sup)[0]);
+    }
+
+    /** Année de travail changée dans un autre onglet : rien ne s'écrit dans l'autre année. */
+    public function testAnneeChangeeDansUnAutreOnglet(): void
+    {
+        $this->connecter('dleroy');
+        $f = 'for-' . $this->but()->getId();
+        $a = ['annee' => '2027-2028'];
+        $v22 = (string) $this->maquette('BUT Informatique 2022')->getId();
+        foreach ([
+            ['creer', ['formation' => $f, 'lignes' => [$this->ligne('BUT 2 parcours A initial', 4, 'x')]]],
+            ['maquette', ['formation' => $f, 'semestre' => '2', 'avant' => $v22, 'valeur' => '']],
+            ['maquette', ['formation' => $f, 'reprendre' => '1']],
+            ['champ', ['id' => (string) $this->promo('S3 A FI')->getId(), 'champ' => 'effectif', 'avant' => '52', 'valeur' => '50']],
+        ] as [$quoi, $c]) {
+            [$statut, $r] = $this->json("/promotions/$quoi", $c + $a);
+            self::assertSame(409, $statut, $quoi);
+            self::assertStringContainsString('rechargez la page', $r['erreur']);
+        }
+        self::assertSame(0, $this->em()->getRepository(Modification::class)->count([]));
+    }
+
+    /** Une promotion reprise de l'ancien modèle n'a pas d'étape : on la complète, on ne la recrée pas. */
+    public function testCompleterUnePromotionSansEtape(): void
+    {
+        // la migration a trouvé semestre et modalité dans le nom court, ou rien
+        foreach (['S3 A FI' => true, 'S5 A FI' => false] as $court => $trouve) {
+            $p = $this->promo($court)->setEtape(null);
+            if (!$trouve) {
+                $p->setSemestre(null)->setModalite(null);
+            }
+        }
+        $this->em()->flush();
+        $this->connecter('dleroy');
+        [$a3, $a5] = [$this->promo('S3 A FI'), $this->promo('S5 A FI')];
+        [, $r] = $this->champ($a3, 'effectif', '52', '53');
+        $publics = array_column(array_filter($this->dansEtat($r)['publics'], static fn ($x) => $x['completer']), 'etapeNom', 'completer');
+        self::assertSame([$a3->getId() => 'BUT 2 parcours A initial', $a5->getId() => 'BUT 3 parcours A initial'], $publics);
+        // recréer est refusé ; compléter en lot, avec une création
+        self::assertSame($a3->getId(), $this->creer($this->ligne('BUT 2 parcours A initial', 3, 'Bis'))[1]['ouvrir']);
+        [$statut, $lot] = $this->creer($this->ligne('BUT 2 parcours A initial', 4, 'S4'), $this->ligne('BUT 2 parcours A initial', 3, 'ignoré', ['completer' => (string) $a3->getId()]));
+        self::assertSame(200, $statut, $lot['erreur'] ?? '');
+        self::assertSame('S4 : créée avec ses groupes, ouverte à la modification. BUT Info S3 parcours A initial : complétée avec le semestre et l\'étape.', $lot['message']);
+        $this->em()->clear();
+        $p = $this->promo('S3 A FI');
+        self::assertSame(['BUT 2 parcours A initial', 'BUT Info S3 parcours A initial', 53, 6], [$p->getEtape()->getLibelle(), $p->getLibelle(), $p->getEffectif(), $p->getDecoupages()->count()]);
+        // depuis sa page
+        $etape = $this->etape('BUT 3 parcours A initial');
+        $c = ['page' => (string) $a5->getId(), 'id' => (string) $a5->getId(), 's' => '5'];
+        self::assertSame(422, $this->json('/promotions/completer', ['s' => '3', 'etape' => (string) $this->etape('BUT 2 parcours A initial')->getId()] + $c)[0], 'doublon');
+        [$statut, $r] = $this->json('/promotions/completer', $c + ['etape' => (string) $etape->getId()]);
+        self::assertSame(200, $statut);
+        self::assertSame([5, null], [$r['etat']['semestre'], $r['etat']['etapes']]);
+        self::assertSame(409, $this->json('/promotions/completer', $c + ['etape' => (string) $etape->getId()])[0], 'déjà complétée');
+        // annuler
+        self::assertSame(200, $this->annuler($r, $a5)[0]);
+        self::assertSame(200, $this->annuler($lot)[0]);
+        $this->em()->clear();
+        self::assertSame([null, null, null, 3], [$this->promo('S5 A FI')->getSemestre(), $this->promo('S5 A FI')->getEtape(), $this->promo('S3 A FI')->getEtape(), $this->promo('S3 A FI')->getSemestre()]);
+        self::assertNull($this->promo('S4 A FI'));
+    }
+
+    public function testIdentifiantHyperplanning(): void
+    {
+        $this->connecter('dleroy');
+        $p = $this->promo('S3 A FI');
+        $g = (string) $this->decoupage($p, 'TD')->getGroupes()->first()->getId();
+        foreach (["TD (1) & l'été / « é » #1", str_repeat('é', 30)] as $x) {
+            [$statut, $r] = $this->decouper($p, ['action' => 'ajouter', 'groupe' => $g, 'valeur' => $x]);
+            self::assertSame(200, $statut);
+            self::assertContains($x, $r['etat']['decoupages'][1]['groupes'][0]['ids']);
+        }
+        foreach (["A\tB", "A\nB", "A\u{85}B", str_repeat('x', 31), ''] as $x) {
+            self::assertSame(422, $this->decouper($p, ['action' => 'ajouter', 'groupe' => $g, 'valeur' => $x])[0]);
+        }
     }
 
     // ---------- droits ----------

@@ -24,7 +24,7 @@ class PromotionsExtension extends AbstractExtension
     public function ecran(): array
     {
         $urls = [];
-        foreach (['champ', 'etat', 'maquette', 'creer', 'supprimer', 'annuler', 'decoupages', 'semaine'] as $a) {
+        foreach (['champ', 'etat', 'maquette', 'creer', 'completer', 'supprimer', 'annuler', 'decoupages', 'semaine'] as $a) {
             $urls[$a] = $this->url->generate("promotions_$a");
         }
 

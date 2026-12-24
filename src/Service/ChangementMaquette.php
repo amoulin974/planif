@@ -45,7 +45,7 @@ class ChangementMaquette
             if ($e = self::etapePour($vers, $p)) {
                 $r['passent'][] = [$p, $e];
                 $partantes[$p->getId()] = $p;
-            } else {
+            } elseif ($p->getEtape()) { // sans étape, elle reste à compléter
                 $r['restent'][] = $p;
             }
         }
@@ -65,8 +65,35 @@ class ChangementMaquette
                 }
             }
         }
+        $this->acces->exigerModules(array_map(static fn (array $x) => $x['module'], array_filter($r['elements'], static fn (array $x) => (bool) $x['vers'])));
 
         return $r;
+    }
+
+    /** À la fin du changement, une fois enregistré : ce qui ne doit pas avoir bougé pour qu'on puisse l'annuler. @param array<string, mixed> $avant */
+    public function sceller(array $avant): array
+    {
+        foreach ($avant['promos'] as &$x) {
+            $p = $this->acces->promotion((string) $x['id']);
+            $x['etat'] = $this->empreinte($p);
+        }
+
+        return $avant;
+    }
+
+    /** Étape, exception, et modules de la promotion avec leurs éléments de maquette. */
+    private function empreinte(Promotion $p): string
+    {
+        $l = [];
+        foreach ($this->modules($p) as $m) {
+            $l[] = $m->getId() . ':';
+            foreach ($m->getElements() as $x) {
+                $l[] = $m->getId() . ':' . $x->getElement()->getId() . ':' . $x->getCodeApogee();
+            }
+        }
+        sort($l);
+
+        return sha1(json_encode([$p->getEtape()?->getId(), $p->isMaquetteParException(), $l], \JSON_THROW_ON_ERROR));
     }
 
     /** @param array<string, mixed> $plan rend de quoi annuler */
@@ -111,15 +138,19 @@ class ChangementMaquette
         return $avant;
     }
 
-    /** @param array<string, mixed> $avant ce que appliquer() a rendu */
+    /** @param array<string, mixed> $avant ce que appliquer() a rendu, scellé */
     public function defaire(Personne $moi, array $avant): void
     {
-        foreach ($avant['promos'] as $x) {
+        foreach ($avant['promos'] as $x) { // tout vérifier avant de changer quoi que ce soit : des modules ont plusieurs promotions
             $p = $this->acces->promotion((string) $x['id']);
             $this->acces->exiger($moi, $p);
-            if ($p->getEtape()?->getId() !== $x['apres']) {
-                throw new Refus($p->getLibelle() . ' a changé de maquette depuis : rien n\'est annulé.', 409);
+            if ($this->empreinte($p) !== $x['etat']) {
+                throw new Refus($p->getLibelle() . ' ou les éléments de ses modules ont changé depuis : rien n\'est annulé.', 409);
             }
+        }
+        $this->acces->exigerModules(array_filter(array_map(fn (array $x) => $this->em->find(Module::class, $x['module']), $avant['liens'])));
+        foreach ($avant['promos'] as $x) {
+            $p = $this->acces->promotion((string) $x['id']);
             $e = $x['avant'] ? $this->em->find(Etape::class, $x['avant']) : null;
             if ($e !== $p->getEtape()) {
                 $this->acces->noterPromo($moi, $p, 'maquette', $p->getMaquette()?->getNom(), $e?->getMaquette()->getNom());

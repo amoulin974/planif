@@ -98,18 +98,25 @@ class Promotions
     private function publics(Formation $f, array $choix, array $promos): array
     {
         $r = [];
+        $pris = [];
         foreach ($choix as $s => $c) {
             foreach ($c->getMaquette()->getEtapes() as $e) {
                 if (!\in_array($s, $e->getSemestres(), true)) {
                     continue;
                 }
                 $g = $e->getGroupes();
+                $existe = $this->memePublic(self::avecEtape($promos), $s, $e);
+                $aCompleter = $existe ? null : $this->sansEtape(array_filter($promos, static fn (Promotion $p) => !isset($pris[$p->getId()])), $s, $e);
+                if ($aCompleter) {
+                    $pris[$aCompleter->getId()] = true;
+                }
                 $r[] = [
                     's' => $s, 'etape' => (string) $e->getId(), 'maquette' => (string) $c->getMaquette()->getId(),
-                    'parcours' => $e->getParcours() ?? '', 'modalite' => $e->getModalite()->value,
+                    'etapeNom' => $e->getLibelle(), 'parcours' => $e->getParcours() ?? '', 'modalite' => $e->getModalite()->value,
                     'nom' => self::libellePropose($f, $s, $e), 'effectif' => (string) ($e->getPrevision() ?? $e->getInscrits() ?? ''),
                     'groupes' => array_filter(array_map(static fn (string $t) => ($g[$t] ?? 0) > 0 ? "$t {$g[$t]}" : '', ['CM', 'TD', 'TP'])),
-                    'existe' => $this->memePublic($promos, $s, $e)?->getId(),
+                    'existe' => $existe?->getId(),
+                    'completer' => $aCompleter?->getId(), // sans étape, elle est sans doute celle-ci : la compléter, pas la recréer
                     'recouvre' => $this->recouvre($promos, $s, $e)?->getLibelle() ?? '',
                 ];
             }
@@ -337,7 +344,7 @@ class Promotions
             $this->em->flush();
 
             return ['message' => $p->getLibelle() . ' : suit la maquette ' . self::an($m) . ($m !== $semestre ? ', par exception' : ', comme son semestre') . '.' . $this->suite($plan),
-                'annuler' => $this->annulation->garder($moi, 'promos.exception', $photo)];
+                'annuler' => $this->annulation->garder($moi, 'promos.exception', $this->changement->sceller($photo))];
         });
     }
 
@@ -365,7 +372,8 @@ class Promotions
     /** @param array<int, string> $avant @param array<int, string> $apres */
     private function garderChoix(Personne $moi, Formation $f, Annee $a, array $avant, array $apres, array $photo = ['promos' => [], 'liens' => []]): string
     {
-        return $this->annulation->garder($moi, 'promos.choix', ['formation' => $f->getId(), 'annee' => $a->getId(), 'avant' => $avant, 'apres' => $apres, 'photo' => $photo]);
+        return $this->annulation->garder($moi, 'promos.choix', ['formation' => $f->getId(), 'annee' => $a->getId(), 'avant' => $avant, 'apres' => $apres, 'photo' => $this->changement->sceller($photo),
+            'connues' => array_map(static fn (Promotion $p) => $p->getId(), $this->promotions($f, $a))]);
     }
 
     // ---------- créer, supprimer ----------
@@ -387,8 +395,13 @@ class Promotions
             $promos = $this->promotions($f, $a);
             $choix = $this->choix($f, $a);
             $creees = [];
+            $completees = [];
             foreach ($lignes as $i => $l) {
                 try {
+                    if ('' !== ($l['completer'] ?? '')) {
+                        $completees[] = $this->completerUne($moi, $a, $f, $promos, $choix, $l);
+                        continue;
+                    }
                     $promos[] = $creees[] = $this->creerUne($a, $f, $promos, $choix, $l);
                 } catch (Refus $e) {
                     throw new Refus($e->getMessage(), $e->statut, $e->details + ['ligne' => $i]);
@@ -400,20 +413,122 @@ class Promotions
             }
             $this->em->flush();
             $n = \count($creees);
+            $k = \count($completees);
+            $message = trim((0 === $n ? '' : ($n > 1 ? "$n promotions créées avec leurs groupes, ouvertes à la modification." : $creees[0]->getLibelle() . ' : créée avec ses groupes, ouverte à la modification.'))
+                . ($k ? ($k > 1 ? " $k promotions complétées" : " {$completees[0]['nom']} : complétée") . ' avec le semestre et l\'étape.' : ''));
 
-            return ['message' => $n > 1 ? "$n promotions créées avec leurs groupes, ouvertes à la modification." : $creees[0]->getLibelle() . ' : créée avec ses groupes, ouverte à la modification.',
+            return ['message' => $message,
                 'creees' => array_map(static fn (Promotion $p) => $p->getId(), $creees),
-                'annuler' => $this->annulation->garder($moi, 'promos.creees', ['ids' => array_map(static fn (Promotion $p) => $p->getId(), $creees)])];
+                'annuler' => $this->annulation->garder($moi, 'promos.creees', ['creees' => array_map(fn (Promotion $p) => ['id' => $p->getId(), 'etat' => $this->empreinte($p)], $creees), 'completees' => $completees])];
         });
+    }
+
+    // ---------- compléter une promotion d'avant les étapes ----------
+
+    /** Semestres et étapes qu'une promotion sans étape peut prendre, celle qui lui correspond en premier choix. @return list<array{valeur: string, libelle: string, propose: bool}> */
+    public function etapesPossibles(Promotion $p): array
+    {
+        $f = $p->getFormation();
+        $r = [];
+        foreach ($this->publics($f, $this->choix($f, $p->getAnnee()), $this->promotions($f, $p->getAnnee())) as $x) {
+            if (!$x['existe']) {
+                $r[] = ['valeur' => $x['s'] . '|' . $x['etape'], 'libelle' => "S{$x['s']}, {$x['etapeNom']}" . ($x['recouvre'] ? " (recouvre {$x['recouvre']})" : ''), 'propose' => $x['completer'] === $p->getId()];
+            }
+        }
+
+        return $r;
+    }
+
+    /** Donner son semestre et son étape à une promotion qui n'en a pas ; parcours et modalité viennent de l'étape. */
+    public function completer(Personne $moi, string $id, string $semestre, string $etape): array
+    {
+        $p = $this->acces->promotion($id);
+        $this->acces->exiger($moi, $p);
+
+        return $this->em->wrapInTransaction(function () use ($moi, $p, $semestre, $etape) {
+            $f = $p->getFormation();
+            $this->em->lock($f, LockMode::PESSIMISTIC_WRITE);
+            $this->em->refresh($p);
+            $x = $this->completerUne($moi, $p->getAnnee(), $f, $this->promotions($f, $p->getAnnee()), $this->choix($f, $p->getAnnee()), ['completer' => (string) $p->getId(), 's' => $semestre, 'etape' => $etape]);
+            $this->em->flush();
+
+            return ['message' => $p->getLibelle() . ' : complétée avec le semestre et l\'étape.', 'annuler' => $this->annulation->garder($moi, 'promos.creees', ['creees' => [], 'completees' => [$x]])];
+        });
+    }
+
+    /** Sans flush. @param list<Promotion> $promos @param array<int, ChoixMaquette> $choix @param array<string, string> $l rend de quoi annuler */
+    private function completerUne(Personne $moi, Annee $a, Formation $f, array $promos, array $choix, array $l): array
+    {
+        $p = $this->acces->promotion($l['completer']);
+        if ($p->getFormation() !== $f || $p->getAnnee() !== $a) {
+            throw new Refus('Cette promotion n\'est pas de cette formation et de cette année.', 400);
+        }
+        $this->acces->exiger($moi, $p);
+        if ($p->getEtape()) {
+            throw new Refus($p->getLibelle() . ' suit déjà une étape : rechargez la page.', 409);
+        }
+        [$s, $e] = $this->etape($choix, $l);
+        if ($x = $this->memePublic(self::avecEtape($promos), $s, $e)) {
+            throw new Refus('Cette promotion existe déjà en ' . $a->getCode() . ' : ' . $x->getLibelle() . '.', 422, ['ouvrir' => $x->getId(), 'champ' => 'public']);
+        }
+        $avant = ['id' => $p->getId(), 'nom' => $p->getLibelle(), 'semestre' => $p->getSemestre(), 'parcours' => $p->getParcours(), 'modalite' => $p->getModalite()?->value];
+        $this->acces->noterPromo($moi, $p, 'étape', null, "S$s, " . $e->getLibelle() . ', ' . $e->getMaquette()->getNom());
+        $p->setEtape($e)->setSemestre($s)->setParcours($e->getParcours())->setModalite($e->getModalite())->setMaquetteParException(false);
+
+        return $avant + ['etat' => self::public($p)];
+    }
+
+    /** @param list<Promotion> $promos @return list<Promotion> */
+    private static function avecEtape(array $promos): array
+    {
+        return array_values(array_filter($promos, static fn (Promotion $p) => (bool) $p->getEtape()));
+    }
+
+    private static function public(Promotion $p): array
+    {
+        return [$p->getEtape()?->getId(), $p->getSemestre(), $p->getParcours(), $p->getModalite()?->value, $p->isMaquetteParException()];
+    }
+
+    /** La promotion sans étape qui est sans doute celle-ci : même parcours, même semestre, et même modalité si l'un de ses noms la dit. @param iterable<Promotion> $promos */
+    private function sansEtape(iterable $promos, int $s, Etape $e): ?Promotion
+    {
+        $trouvees = [];
+        foreach ($promos as $p) {
+            if ($p->getEtape() || ($p->getParcours() ?: null) !== ($e->getParcours() ?: null)) {
+                continue;
+            }
+            $noms = $p->getNomCourt() . ' ' . $p->getLibelle();
+            $semestre = $p->getSemestre() ?? (preg_match('/\b(?:S|semestre )(\d{1,2})\b/iu', $noms, $z) ? (int) $z[1] : null);
+            $modalite = $p->getModalite() ?? match (true) {
+                1 === preg_match('/\b(FA|alternan\w+|apprenti\w*)\b/iu', $noms) => 1 === preg_match('/\b(FI|initial\w*)\b/iu', $noms) ? Modalite::Commune : Modalite::Alternance,
+                1 === preg_match('/\b(FI|initial\w*)\b/iu', $noms) => Modalite::Initial,
+                default => null,
+            };
+            if ($semestre === $s && (null === $modalite || $modalite === $e->getModalite())) {
+                $trouvees[null === $modalite ? 1 : 0] ??= $p;
+            }
+        }
+
+        return $trouvees[0] ?? $trouvees[1] ?? null;
+    }
+
+    /** Le semestre et l'étape demandés, dans la maquette choisie pour ce semestre. @param array<int, ChoixMaquette> $choix @param array<string, string> $l @return array{0: int, 1: Etape} */
+    private function etape(array $choix, array $l): array
+    {
+        $s = (int) ($l['s'] ?? 0);
+        $m = ($choix[$s] ?? null)?->getMaquette() ?? throw new Refus("Choisissez d'abord la maquette du semestre $s.");
+
+        return [$s, $m->getEtapes()->findFirst(static fn ($i, Etape $x) => (string) $x->getId() === ($l['etape'] ?? '') && \in_array($s, $x->getSemestres(), true))
+            ?? throw new Refus('Cette étape n\'est pas dans la maquette du semestre : rechargez la page.', 409)];
     }
 
     /** @param list<Promotion> $promos @param array<int, ChoixMaquette> $choix @param array<string, string> $l */
     private function creerUne(Annee $a, Formation $f, array $promos, array $choix, array $l): Promotion
     {
-        $s = (int) ($l['s'] ?? 0);
-        $m = ($choix[$s] ?? null)?->getMaquette() ?? throw new Refus("Choisissez d'abord la maquette du semestre $s.");
-        $e = $m->getEtapes()->findFirst(static fn ($i, Etape $x) => (string) $x->getId() === ($l['etape'] ?? '') && \in_array($s, $x->getSemestres(), true))
-            ?? throw new Refus('Cette étape n\'est pas dans la maquette du semestre : rechargez la page.', 409);
+        [$s, $e] = $this->etape($choix, $l);
+        if ($x = $this->sansEtape($promos, $s, $e)) {
+            throw new Refus($x->getLibelle() . ' semble être cette promotion, sans étape : complétez-la plutôt que de la recréer.', 422, ['ouvrir' => $x->getId(), 'champ' => 'public']);
+        }
         if ($x = $this->memePublic($promos, $s, $e)) {
             throw new Refus('Cette promotion existe déjà en ' . $a->getCode() . ' : ' . $x->getLibelle() . '.', 422, ['ouvrir' => $x->getId(), 'champ' => 'public']);
         }
@@ -499,7 +614,7 @@ class Promotions
         return $this->em->wrapInTransaction(function () use ($moi, $genre, $d) {
             match ($genre) {
                 'promos.etat' => $this->annulerEtat($moi, $d),
-                'promos.creees' => array_map(fn (int $id) => $this->annulerCreation($moi, $id), $d['ids']),
+                'promos.creees' => $this->annulerCreation($moi, $d),
                 'promos.supprimee' => $this->recreer($moi, $d),
                 'promos.exception' => $this->changement->defaire($moi, $d),
                 'promos.choix' => $this->annulerChoix($moi, $d),
@@ -523,11 +638,31 @@ class Promotions
         }
     }
 
-    private function annulerCreation(Personne $moi, int $id): void
+    /** Refusé dès qu'une des promotions a changé depuis : ce que d'autres y ont saisi ne disparaît pas. */
+    private function annulerCreation(Personne $moi, array $d): void
     {
-        $p = $this->acces->promotion((string) $id);
-        $this->acces->exiger($moi, $p);
-        $this->retirer($moi, $p);
+        foreach ($d['creees'] as $x) {
+            $p = $this->acces->promotion((string) $x['id']);
+            $this->acces->exiger($moi, $p);
+            if ($this->empreinte($p) !== $x['etat']) {
+                throw new Refus($p->getLibelle() . ' a été modifiée depuis sa création : rien n\'est annulé. Vous pouvez la supprimer tant qu\'elle est vide.', 409);
+            }
+            $this->retirer($moi, $p);
+        }
+        foreach ($d['completees'] as $x) {
+            $p = $this->acces->promotion((string) $x['id']);
+            $this->acces->exiger($moi, $p);
+            if (self::public($p) !== $x['etat']) {
+                throw new Refus($p->getLibelle() . ' a changé d\'étape ou de maquette depuis : rien n\'est annulé.', 409);
+            }
+            $this->acces->noterPromo($moi, $p, 'étape', $p->getEtape()?->getLibelle(), null);
+            $p->setEtape(null)->setSemestre($x['semestre'])->setParcours($x['parcours'])->setModalite($x['modalite'] ? Modalite::from($x['modalite']) : null);
+        }
+    }
+
+    private function empreinte(Promotion $p): string
+    {
+        return sha1(json_encode($this->photo($p), \JSON_THROW_ON_ERROR));
     }
 
     private function recreer(Personne $moi, array $d): void
@@ -537,8 +672,9 @@ class Promotions
         $this->acces->exigerFormation($moi, $a, $f);
         $e = $d['etape'] ? $this->em->find(Etape::class, $d['etape']) : null;
         $promos = $this->promotions($f, $a);
-        if (($e && $this->memePublic($promos, $d['semestre'], $e)) || $this->nomCourtPris($a, $d['court'])) {
-            throw new Refus('Une autre promotion a pris sa place depuis : rien n\'est annulé.', 409);
+        if (($e && $this->memePublic($promos, $d['semestre'], $e)) || $this->nomCourtPris($a, $d['court'])
+            || array_filter($promos, static fn (Promotion $x) => AccesPromotion::plat($x->getLibelle()) === AccesPromotion::plat($d['nom'])) || ($d['etape'] && !$e)) {
+            throw new Refus('Une autre promotion a pris sa place, ou son étape n\'existe plus : rien n\'est annulé.', 409);
         }
         $p = (new Promotion($a, $f, $d['court'], $d['nom']))->setEtape($e)->setSemestre($d['semestre'])->setParcours($d['parcours'])->setModalite($d['modalite'] ? Modalite::from($d['modalite']) : null)
             ->setMaquetteParException($d['exception'])->setEffectif($d['effectif'])->setCodeHyperplanning($d['hp'])->setEtat(EtatPromotion::from($d['etat']))->setEtatDepuis($d['depuis'] ? new \DateTimeImmutable($d['depuis']) : null);
@@ -561,12 +697,17 @@ class Promotions
         $this->acces->exigerFormation($moi, $a, $f);
         $this->changement->defaire($moi, $d['photo']);
         $choix = $this->choix($f, $a);
+        foreach ($this->promotions($f, $a) as $p) {
+            if (isset($d['avant'][$p->getSemestre()]) && !\in_array($p->getId(), $d['connues'], true)) {
+                throw new Refus($p->getLibelle() . ' a été ajoutée depuis au semestre ' . $p->getSemestre() . ' : rien n\'est annulé.', 409);
+            }
+        }
         foreach ($d['avant'] as $s => $avant) {
             $c = $choix[$s] ?? null;
             if ((string) $c?->getMaquette()->getId() !== $d['apres'][$s]) {
                 throw new Refus("La maquette du semestre $s a changé depuis : rien n'est annulé.", 409);
             }
-            $m = '' === $avant ? null : $this->em->find(Maquette::class, (int) $avant);
+            $m = '' === $avant ? null : ($this->em->find(Maquette::class, (int) $avant) ?? throw new Refus('L\'ancienne maquette n\'existe plus : rien n\'est annulé.', 409));
             if (!$m && array_filter($this->promotions($f, $a), static fn (Promotion $p) => $p->getSemestre() === $s)) {
                 throw new Refus("Le semestre $s a maintenant des promotions : rien n'est annulé.", 409);
             }

@@ -8,7 +8,7 @@ window.PromosListe = ({racine, general, etat, poser, dessiner, dire, salir}) => 
     const an = (f, id) => maq(f, id)?.an || 'à choisir', url = (id) => D.liens.promotion.replace(/0$/, id);
     const publicDe = (x) => [x.parcours && `parcours ${x.parcours}`, x.modalite === 'commune' ? 'initial et alternance' : x.modalite].filter(Boolean).join(', ') || 'non précisé';
     const publicCourt = (x) => [x.parcours, {initial: 'FI', alternance: 'FA', commune: 'FI + FA'}[x.modalite]].filter(Boolean).join(', ');
-    const manques = (p) => [!p.codeHyperplanning && 'code Hyperplanning', !p.effectif && 'effectif', p.sansId && `${pl(p.sansId, 'groupe', 'groupes')} sans identifiant`].filter(Boolean);
+    const manques = (p) => [!p.maquette && 'étape', !p.codeHyperplanning && 'code Hyperplanning', !p.effectif && 'effectif', p.sansId && `${pl(p.sansId, 'groupe', 'groupes')} sans identifiant`].filter(Boolean);
     const aFaire = (l) => l.filter((p) => manques(p).length).length;
     // création : panneau ouvert ('depuis' ou 'une'), semestre voulu, lignes proposées ; changement de maquette à confirmer
     let choix = new Set(), menu = null, panneau = null, brouillon = null, chg = null, courant = null;
@@ -16,7 +16,7 @@ window.PromosListe = ({racine, general, etat, poser, dessiner, dire, salir}) => 
 
     /** Envoie, garde l'état rendu et rend la réponse ; un refus s'affiche dans le message, sauf si l'appelant s'en charge. */
     async function demander(quoi, corps, muet) {
-        const r = await envoyer(D.urls[quoi], corps, D.jeton);
+        const r = await envoyer(D.urls[quoi], {annee: etat().annee, ...corps}, D.jeton);
         if (r.ok) poser(r.etat); else if (r.confirmer) $('etat').textContent = ''; else if (!muet) dire(r.erreur);
         return r;
     }
@@ -27,6 +27,12 @@ window.PromosListe = ({racine, general, etat, poser, dessiner, dire, salir}) => 
         return r;
     }
     async function annuler(jeton) { choix.clear(); const r = await agir('annuler', {jeton}, general ? '#titre' : '#d-titre'); if (r.ok) $('annonce').textContent = 'Annulé'; }
+
+    // ---------- promotion d'avant les étapes : lui donner son semestre et son étape ----------
+    function completer(f, p) {
+        const l = f.publics.filter((x) => !x.existe);
+        return `<div class="en-detail">${l.length ? `<label>Semestre et étape <select data-etape="${p.id}">${opt(l.map((x) => [`${x.s}|${x.etape}`, `S${x.s}, ${x.etapeNom}${x.recouvre ? ` (recouvre ${x.recouvre})` : ''}`]), (l.find((x) => x.completer === p.id) || {s: ''}).s === '' ? '' : `${l.find((x) => x.completer === p.id).s}|${l.find((x) => x.completer === p.id).etape}`, 'à choisir')}</select></label><button type="button" class="pm-btn pm-petit" data-pa="completer">Compléter</button><span class="pm-discret">Parcours et modalité viennent de l'étape${N}; ses groupes, ses semaines et ses modules restent.</span>` : '<span class="fo-alerte">⚠ Aucune étape libre : choisissez d\'abord la maquette du semestre.</span>'.replace(' :', `${N}:`)}</div>`;
+    }
 
     // ---------- tableau ----------
     const texteManque = (p) => { const m = manques(p).join(', '); return m ? `<span class="fo-alerte">⚠ ${esc(general ? m : m.replace('code Hyperplanning', 'code').replace(' sans identifiant', ' sans id.'))}</span>` : '<span class="pm-discret">✓ complète</span>'; };
@@ -39,7 +45,7 @@ window.PromosListe = ({racine, general, etat, poser, dessiner, dire, salir}) => 
             return `<tr class="${choix.has(p.id) ? 'fo-choisie' : ''}" data-promo="${p.id}">${mod ? `<td>${d ? `<input type="checkbox" class="fo-coche" data-choix="${p.id}"${choix.has(p.id) ? ' checked' : ''} aria-label="Choisir ${esc(p.nom)}">` : ''}</td>` : ''}<th scope="row"><a href="${esc(url(p.id))}" title="${esc(p.court)}">${esc(p.nom)}</a></th>${general ? `<td>${p.s ? `S${p.s}` : ''}</td>` : ''}<td title="${esc(publicDe(p))}">${esc(general ? publicDe(p) : publicCourt(p))}${general ? '' : `<span class="pm-sr"> (${esc(publicDe(p))})</span>`}</td><td title="${esc(maq(f, p.maquette)?.nom)}">${p.maquette ? esc(an(f, p.maquette)) : '<span class="fo-alerte">⚠ aucune</span>'}${p.exception ? ' <span class="pm-badge" title="Différente de celle du semestre">exception</span>' : ''}</td><td class="en-d">${c('effectif', 'Effectif', 'fo-eff')}</td><td>${c('codeHyperplanning', 'Code pour Hyperplanning', 'fo-hp')}</td><td class="en-d">${p.modules.length || '<span class="pm-discret">0</span>'}</td>
                 <td>${texteEtat(p)}</td><td class="fo-manque" data-manque="${p.id}" title="${esc(manques(p).join(', '))}">${texteManque(p)}</td>
                 ${mod ? `<td>${d ? `<button type="button" class="pm-btn pm-petit pm-leger" data-menu="${p.id}" aria-expanded="${menu === p.id}" aria-label="Autres actions, ${esc(p.nom)}">…</button>` : ''}</td>` : ''}</tr>
-                ${menu === p.id ? `<tr class="en-sous"><td colspan="${nbCol + 1}"><div class="en-detail"><label>Maquette suivie <select data-exc="${p.id}">${opt([['', `celle du semestre (${an(f, f.choix[p.s])})`], ...autres], p.exception ? p.maquette : '')}</select></label>${autres.length ? '' : '<span class="pm-discret">Aucune autre maquette n\'a d\'étape pour ce public.</span>'}</div><div class="en-detail"><button type="button" class="pm-btn pm-petit pm-danger" data-x="${p.id}"${p.modules.length ? ` disabled aria-describedby="r-${p.id}"` : ''}>Supprimer la promotion</button><span id="r-${p.id}">${nb(p.modules.length ? `Impossible : ${pl(p.modules.length, 'module rattaché', 'modules rattachés')} (${esc(p.modules.join(', '))}). Elle reste dans son année ; il suffira de ne pas la reconduire.` : 'Elle est vide : aucun module.')}</span><button type="button" class="pm-btn pm-petit" data-pa="fermer-menu">Fermer</button></div></td></tr>` : ''}`;
+                ${menu === p.id ? `<tr class="en-sous"><td colspan="${nbCol + 1}">${p.maquette ? `<div class="en-detail"><label>Maquette suivie <select data-exc="${p.id}">${opt([['', `celle du semestre (${an(f, f.choix[p.s])})`], ...autres], p.exception ? p.maquette : '')}</select></label>${autres.length ? '' : '<span class="pm-discret">Aucune autre maquette n\'a d\'étape pour ce public.</span>'}</div>` : completer(f, p)}<div class="en-detail"><button type="button" class="pm-btn pm-petit pm-danger" data-x="${p.id}"${p.modules.length ? ` disabled aria-describedby="r-${p.id}"` : ''}>Supprimer la promotion</button><span id="r-${p.id}">${nb(p.modules.length ? `Impossible : ${pl(p.modules.length, 'module rattaché', 'modules rattachés')} (${esc(p.modules.join(', '))}). Elle reste dans son année ; il suffira de ne pas la reconduire.` : 'Elle est vide : aucun module.')}</span><button type="button" class="pm-btn pm-petit" data-pa="fermer-menu">Fermer</button></div></td></tr>` : ''}`;
         };
         const tC = l.filter((p) => p.modif), n = tC.filter((p) => choix.has(p.id)).length;
         return `<div class="fo-barre${n ? ' actif' : ''}">${n ? `<strong>${pl(n, 'promotion choisie', 'promotions choisies')}</strong><button type="button" class="pm-btn pm-petit" data-etat="ouverte">Ouvrir à la modification</button><button type="button" class="pm-btn pm-petit" data-etat="fermée">Fermer à la modification</button><button type="button" class="lm-lien" data-pa="aucun">Tout décocher</button>` : `<span class="pm-discret">${pl(l.length, 'promotion', 'promotions')}${mod ? `. Cochez-en, ou cochez ${general ? 'une formation entière' : 'un semestre entier'}, pour les ouvrir ou les fermer ensemble.` : ''}</span>`}</div>
@@ -58,14 +64,14 @@ window.PromosListe = ({racine, general, etat, poser, dessiner, dire, salir}) => 
         chg = r.confirmer ? {f: f.cle, s, m: valeur, info: r.confirmer} : null;
         if (r.ok) { dire(r.message, r.annuler); if (panneau) { brouillon = null; salir(false); } }
         dessiner(chg ? '[data-pa="chg-non"]' : `[data-sm="${s}"]`);
-        if (r.statut === 409) dire(`${r.erreur} Valeur enregistrée : ${r.actuelNom}. Rechargez la page.`), dessiner();
+        if (r.statut === 409 && r.actuel !== undefined) dire(`${r.erreur} Valeur enregistrée : ${r.actuelNom}. Rechargez la page.`), dessiner();
     }
 
     // ---------- créer depuis la maquette ----------
-    const publics = (f, sm) => f.publics.filter((x) => !sm || x.s === sm).map((x) => ({...x, k: `${x.s}|${x.etape}`, hp: '', pris: !x.existe && !x.recouvre}));
+    const publics = (f, sm) => f.publics.filter((x) => !sm || x.s === sm).map((x) => ({...x, k: `${x.s}|${x.etape}`, hp: '', ...(x.completer && pro(x.completer) ? {nom: pro(x.completer).nom, effectif: pro(x.completer).effectif, hp: pro(x.completer).codeHyperplanning} : {}), pris: !x.existe && !x.recouvre}));
     function panDepuis(f, sm) {
         brouillon = brouillon || publics(f, sm); const l = brouillon.filter((x) => !x.existe), ex = brouillon.filter((x) => x.existe), sans = (sm ? [sm] : f.semestres).filter((x) => !f.choix[x]); let s0 = 0;
-        const ligne = (x) => { const i = brouillon.indexOf(x), n = esc(x.nom); return `${x.s !== s0 ? `<tr class="fo-dept"><th scope="rowgroup" colspan="6">Semestre ${s0 = x.s} <span class="pm-discret">· maquette ${esc(an(f, x.maquette))}</span></th></tr>` : ''}<tr data-l="${i}"><td><input type="checkbox" class="fo-coche" data-b="pris|${i}"${x.pris ? ' checked' : ''} aria-label="Créer ${n}"></td><td><input class="fo-lib" data-b="nom|${i}" value="${n}" maxlength="80" aria-label="Nom, ${n}">${x.recouvre ? `<span class="fo-alerte fo-bas">⚠ recouvre ${esc(x.recouvre)}, qui existe déjà</span>` : ''}</td><td title="${esc(publicDe(x))}">${esc(publicCourt(x))}<span class="pm-sr"> (${esc(publicDe(x))})</span></td><td class="en-d"><input class="fo-eff" data-b="effectif|${i}" inputmode="numeric" value="${esc(x.effectif)}" aria-label="Effectif, ${n}"></td><td><input class="fo-hp" data-b="hp|${i}" value="${esc(x.hp)}" maxlength="30" aria-label="Code pour Hyperplanning, ${n}"></td><td>${esc(Object.values(x.groupes).join(' · '))}</td></tr>`; };
+        const ligne = (x) => { const i = brouillon.indexOf(x), n = esc(x.nom), fige = x.completer ? ' disabled' : ''; return `${x.s !== s0 ? `<tr class="fo-dept"><th scope="rowgroup" colspan="6">Semestre ${s0 = x.s} <span class="pm-discret">· maquette ${esc(an(f, x.maquette))}</span></th></tr>` : ''}<tr data-l="${i}"><td><input type="checkbox" class="fo-coche" data-b="pris|${i}"${x.pris ? ' checked' : ''} aria-label="${x.completer ? 'Compléter' : 'Créer'} ${n}"></td><td><input class="fo-lib" data-b="nom|${i}" value="${n}" maxlength="80" aria-label="Nom, ${n}"${fige}>${x.completer ? `<span class="fo-alerte fo-bas">⚠ existe déjà, sans étape${N}: elle sera complétée, pas recréée</span>` : ''}${x.recouvre ? `<span class="fo-alerte fo-bas">⚠ recouvre ${esc(x.recouvre)}, qui existe déjà</span>` : ''}</td><td title="${esc(publicDe(x))}">${esc(publicCourt(x))}<span class="pm-sr"> (${esc(publicDe(x))})</span></td><td class="en-d"><input class="fo-eff" data-b="effectif|${i}" inputmode="numeric" value="${esc(x.effectif)}" aria-label="Effectif, ${n}"${fige}></td><td><input class="fo-hp" data-b="hp|${i}" value="${esc(x.hp)}" maxlength="30" aria-label="Code pour Hyperplanning, ${n}"${fige}></td><td>${x.completer ? '<span class="pm-discret">garde les siens</span>' : esc(Object.values(x.groupes).join(' · '))}</td></tr>`; };
         return `<div class="en-panneau" id="f-depuis" role="group" aria-label="Créer les promotions"><div class="en-tete"><h3>Créer les promotions ${esc(etat().annee)}${sm ? ` du semestre ${sm}` : ''}</h3></div>
             <p class="pm-discret">Une promotion par étape de la maquette appliquée à chaque semestre. Les groupes sont créés avec les nombres de la maquette${N}; leurs identifiants Hyperplanning se saisissent dans chaque promotion.</p>
             ${sans.length ? `<p class="fo-alerte">⚠ Rien n'est proposé pour ${sans.length > 1 ? `les semestres ${sans.join(', ')}` : `le semestre ${sans[0]}`}${N}: choisissez d'abord ${sans.length > 1 ? 'leur' : 'sa'} maquette, juste au-dessus.</p>` : ''}
@@ -75,19 +81,19 @@ window.PromosListe = ({racine, general, etat, poser, dessiner, dire, salir}) => 
             <div class="en-ligne fo-bas">${l.length ? '<button type="button" class="pm-btn pm-principal" data-pa="lot"></button>' : ''}<button type="button" class="pm-btn" data-pa="fermer">${l.length ? 'Annuler' : 'Fermer'}</button></div></div>`;
     }
     const pris = () => brouillon.filter((x) => x.pris && !x.existe);
-    function resume() { const b = racine.querySelector('[data-pa="lot"]'); if (!b) return; const n = pris().length; b.disabled = !n; b.textContent = n ? `Créer ${pl(n, 'promotion', 'promotions')}` : 'Aucune promotion cochée'; }
+    function resume() { const b = racine.querySelector('[data-pa="lot"]'); if (!b) return; const k = pris().filter((x) => x.completer).length, n = pris().length - k; b.disabled = !n && !k; b.textContent = [n && `Créer ${pl(n, 'promotion', 'promotions')}`, k && (n ? `en compléter ${k}` : `Compléter ${pl(k, 'promotion', 'promotions')}`)].filter(Boolean).join(' et ') || 'Aucune promotion cochée'; }
     function panUne(f, sm) {
         const l = brouillon = brouillon || publics(f, sm);
         if (!l.length) return `<div class="en-panneau"><p class="fo-alerte">⚠ Choisissez d'abord la maquette ${sm ? 'du semestre' : 'd\'au moins un semestre'}, juste au-dessus.</p><button type="button" class="pm-btn" data-pa="fermer">Fermer</button></div>`;
-        const x = l.find((y) => !y.existe) || l[0];
-        return `<form class="en-panneau" id="f-une" autocomplete="off" novalidate><div class="en-tete"><h3>Créer une promotion ${esc(etat().annee)}</h3></div><div class="fo-champs"><label>Semestre et public<select name="k">${opt(l.map((y) => [y.k, `S${y.s}, ${publicDe(y)}${y.existe ? ' (existe)' : ''}`]), x.k)}</select></label><label>Nom<input name="nom" value="${esc(x.nom)}" maxlength="80"></label><label>Effectif<input name="effectif" inputmode="numeric" value="${esc(x.effectif)}"></label><label>Code pour Hyperplanning<input name="hp" maxlength="30"><span class="en-aide">peut être complété plus tard</span></label></div><p class="pm-discret" id="u-g">${suiteUne(f, x)}</p><div class="fo-erreur" id="p-err" role="alert" hidden></div><div class="en-ligne fo-bas"><button type="submit" class="pm-btn pm-principal">Créer la promotion</button><button type="button" class="pm-btn" data-pa="fermer">Annuler</button></div></form>`;
+        const x = l.find((y) => !y.existe && !y.completer) || l[0];
+        return `<form class="en-panneau" id="f-une" autocomplete="off" novalidate><div class="en-tete"><h3>Créer une promotion ${esc(etat().annee)}</h3></div><div class="fo-champs"><label>Semestre et public<select name="k">${opt(l.map((y) => [y.k, `S${y.s}, ${publicDe(y)}${y.existe ? ' (existe)' : y.completer ? ' (existe, à compléter)' : ''}`]), x.k)}</select></label><label>Nom<input name="nom" value="${esc(x.nom)}" maxlength="80"></label><label>Effectif<input name="effectif" inputmode="numeric" value="${esc(x.effectif)}"></label><label>Code pour Hyperplanning<input name="hp" maxlength="30"><span class="en-aide">peut être complété plus tard</span></label></div><p class="pm-discret" id="u-g">${suiteUne(f, x)}</p><div class="fo-erreur" id="p-err" role="alert" hidden></div><div class="en-ligne fo-bas"><button type="submit" class="pm-btn pm-principal">Créer la promotion</button><button type="button" class="pm-btn" data-pa="fermer">Annuler</button></div></form>`;
     }
     const suiteUne = (f, x) => `Maquette ${esc(an(f, x.maquette))}. Groupes créés${N}: ${esc(Object.values(x.groupes).join(' · '))}`;
     const ligneEnvoyee = (x, plus) => ({etape: x.etape, s: String(x.s), nom: x.nom, effectif: String(x.effectif), hp: x.hp, ...plus});
     async function creerLot() {
         const l = pris(), b = racine.querySelector('[data-pa="lot"]'); if (!l.length || b.disabled) return;
         erreurLigne(); b.disabled = true;
-        const r = await demander('creer', {formation: courant, lignes: l.map((x) => ligneEnvoyee(x, {sur: x.recouvre ? '1' : ''}))}, true);
+        const r = await demander('creer', {formation: courant, lignes: l.map((x) => ligneEnvoyee(x, {sur: x.recouvre ? '1' : '', completer: x.completer ? String(x.completer) : ''}))}, true);
         if (r.ok) { panneau = null; brouillon = null; salir(false); dire(r.message, r.annuler); return dessiner('#d-titre'); }
         resume(); if (r.ligne !== undefined && ['nom', 'effectif', 'hp'].includes(r.champ)) erreurLigne(brouillon.indexOf(l[r.ligne]), r.champ, r.erreur); else erreurPan(r);
     }
@@ -134,6 +140,7 @@ window.PromosListe = ({racine, general, etat, poser, dessiner, dire, salir}) => 
         'fermer-menu': () => { const m = menu; menu = null; dessiner(`[data-menu="${m}"]`); }, aucun: () => { choix.clear(); dessiner('[data-lot]'); },
         'chg-oui': () => choisir(chg.s, chg.m, true), 'chg-non': () => { const s = chg.s; chg = null; dessiner(`[data-sm="${s}"]`); },
         comme: async () => { brouillon = null; await agir('maquette', {reprendre: '1', formation: courant}, '[data-sm]'); },
+        completer: (b) => { const c = b.closest('tr').querySelector('[data-etape]'); if (!c.value) { c.focus(); return; } const [s, etape] = c.value.split('|'); menu = null; agir('completer', {id: c.dataset.etape, s, etape}, general ? '#titre' : '#d-titre'); },
         mienne: (b) => { const l = b.closest('tr'), t = caseDe(l.dataset.pour); t.dataset.avant = l.dataset.actuel; t.focus(); enregistrer(t); },
         sienne: (b) => { const l = b.closest('tr'), t = caseDe(l.dataset.pour); t.value = t.dataset.avant = l.dataset.actuel; erreurCase(t); t.focus(); },
     };
@@ -160,7 +167,7 @@ window.PromosListe = ({racine, general, etat, poser, dessiner, dire, salir}) => 
         if (ev.key === 'Escape') { if (a === 'p') { t.value = t.dataset.avant; erreurCase(t); t.select(); } else if (t.closest('#f-depuis, #f-une') && !salir()) fermer(); return; }
         // Entrée, flèches haut et bas : même colonne, ligne suivante ou précédente ; Entrée ne crée jamais le lot
         if (!a || !['Enter', 'ArrowDown', 'ArrowUp'].includes(ev.key)) return;
-        ev.preventDefault(); const k = t.dataset[a].split('|')[0], l = [...racine.querySelectorAll(`[data-${a}^="${k}|"]`)], n = l[l.indexOf(t) + (ev.key === 'ArrowUp' ? -1 : 1)];
+        ev.preventDefault(); const k = t.dataset[a].split('|')[0], l = [...racine.querySelectorAll(`[data-${a}^="${k}|"]:not(:disabled)`)], n = l[l.indexOf(t) + (ev.key === 'ArrowUp' ? -1 : 1)];
         if (n) { n.focus(); n.select?.(); } else { t.blur(); t.focus(); }
     });
 
