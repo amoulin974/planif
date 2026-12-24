@@ -1,0 +1,26 @@
+/* Promotions dans « Formations » et « Promotions » (UC-15), repris du wireframe /wireframes/formations de l'analyse. Complète formations.css ; couleurs : variables --pl-* de la charte. */
+.fo-dept th, .fo-dept td { background: var(--pl-fond-entete) !important; } .fo-dept th { color: var(--pl-texte-entete); } .fo .lm-table .fo-dept th { font-weight: var(--pl-police-graisse-moyenne); }
+.fo-maqs { margin: var(--pl-espace-3) 0 0; }
+.fo-coche { width: 16px; height: 16px; margin: 0; vertical-align: middle; }
+.fo-barre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pl-espace-1) var(--pl-espace-3); min-height: 36px; padding: 0 var(--pl-espace-2); margin: var(--pl-espace-1) 0; border-radius: var(--pl-rayon-s); font-size: var(--pl-police-taille-s); } .fo-barre.actif { background: var(--pl-accent-fond); }
+.fo .lm-table tr.fo-choisie > * { background: var(--pl-accent-fond); }
+.fo .lm-table tbody th a { white-space: nowrap; }
+.fo .lm-table input:not([type=checkbox]) { font: inherit; min-height: 28px; padding: 0 6px; color: var(--pl-texte); background: var(--pl-surface); border: 1px solid var(--pl-trait-fin); border-radius: var(--pl-rayon-s); }
+.fo .lm-table input:not([type=checkbox]):hover { border-color: var(--pl-trait-bloc); }
+.fo .lm-table input:focus-visible { outline: none; border-color: var(--pl-accent); box-shadow: var(--pl-focus-anneau); }
+.fo .lm-table input.en-manque { border-color: var(--pl-attention); background: var(--pl-attention-fond); }
+.fo .lm-table input[aria-invalid] { border-color: var(--pl-bloquant); box-shadow: 0 0 0 1px var(--pl-bloquant); }
+.fo .lm-table .fo-eff { width: 50px; text-align: right; } .fo .lm-table .fo-hp { width: 92px; } .fo .fo-detail .lm-table .fo-hp { width: 84px; }
+.fo .lm-table .fo-lib { width: 100%; min-width: 260px; } .fo .en-panneau .lm-table .fo-eff { width: 50px; } .fo .en-panneau .lm-table .fo-hp { width: 100px; }
+.fo .lm-table .fo-manque { white-space: normal; min-width: 130px; line-height: 1.25; } .fo .fo-detail .lm-table .fo-manque { min-width: 0; white-space: nowrap; }
+.fo .lm-table .fo-err td { white-space: normal; }
+.fo-existe { margin-top: var(--pl-espace-2); } .fo-existe summary { cursor: pointer; }
+.fo-sm { display: flex; flex-wrap: wrap; align-items: end; gap: var(--pl-espace-2) var(--pl-espace-4); margin: var(--pl-espace-3) 0 0; padding: 0; border: 0; } .fo-sm legend { padding: 0; margin-bottom: var(--pl-espace-1); font-weight: var(--pl-police-graisse-moyenne); }
+.fo-sm label { display: grid; gap: 2px; }
+.fo-sm select, .fo .en-detail select { font: inherit; min-height: var(--pl-champ-hauteur); padding: 0 4px; color: var(--pl-texte); background: var(--pl-surface); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); }
+.fo-sm select:focus-visible, .fo .en-detail select:focus-visible { outline: none; box-shadow: var(--pl-focus-anneau); } .fo-sm select:disabled { background: var(--pl-fond-lecture-seule); color: var(--pl-texte-lecture-seule); }
+.fo-sm select.en-manque { border-color: var(--pl-attention); background: var(--pl-attention-fond); }
+.fo-doute { margin-top: var(--pl-espace-2); padding: var(--pl-espace-2) var(--pl-espace-3); background: var(--pl-attention-fond); border: 1px solid var(--pl-attention); border-radius: var(--pl-rayon-s); }
+.fo-detail > .fo-sm { margin-bottom: var(--pl-espace-3); }
+.fo .lm-filtres { margin-bottom: var(--pl-espace-2); } .fo .lm-filtres select, .fo .lm-filtres input { font-weight: var(--pl-police-graisse-normale); } .fo .lm-filtres .en-case { font-weight: var(--pl-police-graisse-normale); }
+.en-note { margin: var(--pl-espace-2) 0; font-size: var(--pl-police-taille-s); }

@@ -32,6 +32,7 @@ class Groupe
     public function getId(): ?int { return $this->id; }
     public function getDecoupage(): Decoupage { return $this->decoupage; }
     public function getLibelle(): string { return $this->libelle; }
+    public function setLibelle(string $l): static { $this->libelle = $l; return $this; }
     public function getRang(): int { return $this->rang; }
     public function getEffectif(): ?int { return $this->effectif; }
     public function setEffectif(?int $n): static { $this->effectif = $n; return $this; }

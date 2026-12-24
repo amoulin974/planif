@@ -99,6 +99,7 @@ class Promotion
 
     /** @return Collection<int, Decoupage> */
     public function getDecoupages(): Collection { return $this->decoupages; }
+    public function retirerDecoupage(Decoupage $d): static { $this->decoupages->removeElement($d); return $this; }
     public function ajouterDecoupage(Decoupage $d): static { $this->decoupages->add($d); return $this; }
     public function getEtape(): ?Etape { return $this->etape; }
     public function setEtape(?Etape $e): static { $this->etape = $e; return $this; }

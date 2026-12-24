@@ -9,7 +9,6 @@ use App\Entity\Formation;
 use App\Entity\Modification;
 use App\Entity\Module;
 use App\Entity\Personne;
-use App\Entity\Promotion;
 use App\Enum\TypeFormation;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,7 +24,7 @@ class Organisation
     private const TAILLES = ['nom' => 80, 'codeDiplome' => 20, 'codeHyperplanning' => 30];
     private const LIBELLES = ['nom' => 'Le nom', 'codeDiplome' => 'Le code diplôme', 'codeHyperplanning' => 'Le code Hyperplanning'];
 
-    public function __construct(private readonly EntityManagerInterface $em, private readonly Droits $droits)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly Droits $droits, private readonly Promotions $promotions)
     {
     }
 
@@ -35,17 +34,7 @@ class Organisation
     public function etat(Personne $moi, Annee $a): array
     {
         $formations = array_values(array_filter($this->em->getRepository(Formation::class)->findBy([], ['nom' => 'ASC']), fn (Formation $f) => $this->visible($moi, $a, $f)));
-        $modules = [];
-        foreach ($this->em->createQuery('SELECT p.id AS id, COUNT(m.id) AS n FROM App\Entity\Module m JOIN m.promotions p WHERE m.annee = :a GROUP BY p.id')->setParameter('a', $a)->getArrayResult() as $l) {
-            $modules[$l['id']] = (int) $l['n'];
-        }
-        $promos = [];
-        foreach ($this->em->getRepository(Promotion::class)->findBy(['annee' => $a], ['nomCourt' => 'ASC']) as $p) {
-            $promos[$p->getFormation()->getId()][] = [
-                'nom' => $p->getNomCourt(), 'libelle' => $p->getLibelle(), 'parcours' => $p->getParcours(), 'effectif' => $p->getEffectif(),
-                'hp' => $p->getCodeHyperplanning() ?? '', 'modules' => $modules[$p->getId()] ?? 0, 'etat' => $p->getEtat()->value,
-            ];
-        }
+        $promos = $this->promotions->parFormation($moi, $a, $formations);
         $composantes = $this->em->getRepository(Composante::class)->findBy([], ['nom' => 'ASC']);
         $departements = $this->em->getRepository(Departement::class)->findBy([], ['nom' => 'ASC']);
 
@@ -72,8 +61,7 @@ class Organisation
                     'lieu' => FicheDroits::cle($lieu), 'lieuNom' => $lieu->getNom(),
                     'modif' => $this->droits->surNoeud($moi, $a, $f, true),
                     'rattacher' => $this->droits->surNoeud($moi, $a, $lieu, true),
-                    'promotions' => $promos[$f->getId()] ?? [],
-                ];
+                ] + $promos[$f->getId()]; // semestres, maquettes choisies et promotions (UC-15)
             }, $formations),
             // où l'on peut rattacher une formation : composantes et départements non archivés, en modification
             'lieux' => array_values(array_map(
@@ -83,7 +71,7 @@ class Organisation
         ];
     }
 
-    private function visible(Personne $p, Annee $a, Formation $f): bool
+    public function visible(Personne $p, Annee $a, Formation $f): bool
     {
         if ($this->droits->surNoeud($p, $a, $f, false)) {
             return true;

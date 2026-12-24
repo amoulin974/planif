@@ -1,0 +1,94 @@
+/* Page d'une promotion (UC-15), reprise du wireframe /wireframes/promotion de l'analyse. Complète module.css ;
+   toutes les couleurs viennent des variables --pl-* de la charte. */
+
+.pp { max-width: 1340px; margin: 0 auto; }
+.pp-barre h1 { font-size: var(--pl-police-taille-xl); }
+/* boutons posés sur la barre de marque : liseré blanc pour rester visibles (3:1) */
+.pp-barre .pm-barre-l1 .pm-btn { border-color: #fff; }
+.pp-barre .pm-etat { margin-left: auto; }
+.pp-etat-choix { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.pp-motif[hidden] { display: none; }
+.pp-motif-ligne:has(.pp-motif[hidden]) { display: none; }
+.pp-motif-ligne { padding: 6px 0; }
+.pp-motif { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+
+/* onglets */
+.pp-onglets { display: flex; gap: 2px; margin: 12px 0 0; border-bottom: 2px solid var(--pl-trait-bloc); }
+.pp-onglets [role=tab] { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 16px; border: 1px solid transparent; border-bottom: 0; border-radius: var(--pl-rayon-m) var(--pl-rayon-m) 0 0; background: transparent; color: var(--pl-texte-2); cursor: pointer; margin-bottom: -2px; }
+.pp-onglets [role=tab][aria-selected=true] { background: var(--pl-surface); color: var(--pl-texte); border-color: var(--pl-trait-bloc); border-bottom: 2px solid var(--pl-surface); }
+.pp-onglets [role=tab]:hover { color: var(--pl-texte); }
+.pp-nb { font-size: 12px; font-weight: 600; background: var(--pl-fond-entete); border-radius: var(--pl-rayon-pastille); padding: 0 6px; }
+.pp-panneau { background: var(--pl-surface); border: 1px solid var(--pl-trait-bloc); border-top: 0; border-radius: 0 0 var(--pl-rayon-m) var(--pl-rayon-m); padding: 16px; }
+.pp-intro p { margin: 0 0 10px; max-width: 80ch; }
+
+/* alertes en ligne (et non en panneau flottant comme dans l'écran du module) */
+.pm-alertes.pp-alertes { position: static; width: auto; max-height: none; box-shadow: none; border-color: var(--pl-bloquant-bord); border-left-width: 4px; margin: 0 0 12px; }
+.pp-alertes p { margin: 6px 0; }
+.pp-alertes li { display: list-item; }
+
+/* découpages */
+.pp-decoupages { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.pp-dec { border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); padding: 10px 12px; background: var(--pl-surface); position: relative; }
+.pp-dec-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pp-dec-nom { font-weight: 700; font-size: 15px !important; }
+.pp-dec-info { font-size: 13px; color: var(--pl-texte-2); }
+.pp-dec-info + .pp-dec-info::before { content: '·'; margin-right: 8px; }
+.pp-menu { margin-left: auto; position: relative; }
+.pp-menu summary { list-style: none; cursor: pointer; min-width: 32px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); font-weight: 700; }
+.pp-menu summary::-webkit-details-marker { display: none; }
+.pp-menu-corps { position: absolute; right: 0; top: 100%; margin-top: 4px; z-index: 5; width: 280px; background: var(--pl-surface); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); box-shadow: var(--pl-ombre-flottant); padding: 8px; font-size: 13px; }
+.pp-menu-corps p { margin: 6px 0 0; }
+.pp-nature { font-size: 12px; font-weight: 700; color: var(--pl-texte-entete); background: var(--pl-fond-entete); border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); padding: 1px 6px; }
+.pp-usage { font-size: 13px; }
+.pp-usage summary { cursor: pointer; color: var(--pl-accent); }
+.pp-usage ul { margin: 4px 0 0; padding-left: 18px; }
+.pp-dec-pied { display: flex; gap: 6px; margin-top: 8px; }
+.pp-confirm { margin-top: 8px; border: 1px solid var(--pl-attention-bord); border-left-width: 4px; border-radius: var(--pl-rayon-m); background: var(--pl-attention-fond); padding: 10px 12px; font-size: 13px; }
+.pp-confirm p { margin: 0 0 6px; }
+.pp-effet { margin: 0 0 6px; padding-left: 18px; }
+
+/* tableaux */
+.pp-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.pp-table th, .pp-table td { border-bottom: 1px solid var(--pl-trait-fin); padding: 4px 6px; text-align: left; vertical-align: middle; }
+.pp-table thead th { background: var(--pl-fond-entete); color: var(--pl-texte-entete); font-weight: 600; border-bottom: 1px solid var(--pl-trait-bloc); }
+.pp-table tbody th { font-weight: 600; }
+.pp .pp-nb-input, .pp .pp-eff { width: 5em; text-align: right; min-height: var(--pl-champ-hauteur-compacte); font: inherit; font-size: 13px; border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-s); padding: 0 6px; box-sizing: border-box; }
+.pp .pp-lib, .pp .pp-id-ajout, .pp-dec-nom, .pp-dec .pm-ctrl[type=text], .pp-nouveau input[type=text], .pp-panneau input[type=text], .pp-motif input { min-height: 28px; padding: 0 6px; box-sizing: border-box; }
+.pp-ids { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.pp-id { display: inline-flex; align-items: center; gap: 2px; background: var(--pl-fond-entete); border: 1px solid var(--pl-trait-bloc); color: var(--pl-texte-entete); border-radius: var(--pl-rayon-pastille); padding: 0 2px 0 8px; }
+.pp-id.pp-inconnu { border-style: dashed; border-color: var(--pl-attention-bord); background: var(--pl-attention-fond); }
+.pp-id-signe { font-weight: 700; color: var(--pl-attention); }
+.pp-id code { font: 12px var(--pl-police-famille-code); }
+.pp-id.pp-revoir { background: var(--pl-attention-fond); border-color: var(--pl-attention-bord); border-style: dashed; }
+.pp-id.pp-revoir code::after { content: " ?"; color: var(--pl-attention); font-weight: 700; }
+.pp-id-x { font: inherit; font-size: 14px; line-height: 1; width: 24px; height: 24px; border: 0; background: transparent; color: var(--pl-texte-2); cursor: pointer; border-radius: 50%; }
+.pp-id-x:hover { background: var(--pl-surface); color: var(--pl-bloquant); }
+.pp-manque th, .pp-manque td { background: var(--pl-bloquant-fond); }
+.pp-vac th, .pp-vac td { color: var(--pl-texte-2); background: repeating-linear-gradient(135deg, var(--pl-fond-calcule) 0 6px, var(--pl-surface) 6px 12px); }
+.pp-cal { max-width: 640px; }
+
+/* nouveau découpage */
+.pp-nouveau { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); font-size: 13px; }
+.pp-nouveau label { display: inline-flex; align-items: center; gap: 6px; }
+
+/* lecture seule : les actions d'édition disparaissent */
+.pp.pm-ro .pm-edit, .pp.pm-ro .pp-menu, .pp.pm-ro .pp-id-x, .pp.pm-ro .pp-id-ajout { display: none; }
+
+.pp-droite { text-align: right !important; }
+.pp-groupes td .pm-msg { margin: 4px 0 0; }
+.pp-groupes td .pm-msg:empty { display: none; }
+.pp-dec .pp-dec-nom { font-weight: 700; font-size: 15px; }
+.pp-groupes thead th:first-child { width: 10em; }
+.pp-groupes thead th:nth-child(2) { width: 6em; }
+
+/* écran réel : champs enregistrés un par un, erreurs sous la ligne, calendrier de toute l'année */
+.pp { padding: var(--pl-espace-4); } .pp [hidden] { display: none !important; } .pp #titre:focus { outline: none; box-shadow: none; }
+.pp input[aria-invalid] { border-color: var(--pl-bloquant); box-shadow: 0 0 0 1px var(--pl-bloquant); }
+.pp input[type=text]:disabled { background: var(--pl-fond-lecture-seule); border-color: transparent; color: var(--pl-texte-lecture-seule); }
+.pp input:focus-visible { border-color: var(--pl-accent); }
+.pp-err { margin: 6px 0; } .pp #i-err { margin-top: 10px; }
+.pp-cal-boite { max-height: 66vh; overflow: auto; max-width: 860px; border: 1px solid var(--pl-trait-bloc); border-radius: var(--pl-rayon-m); }
+.pp-cal { max-width: none; } .pp-cal thead th { position: sticky; top: 0; z-index: 1; white-space: nowrap; } .pp-cal tbody th { white-space: nowrap; } .pp .pp-cal .pp-note { width: 320px; max-width: 100%; } .pp-cal input[type=checkbox] { width: 16px; height: 16px; margin: 0; vertical-align: middle; }
+.pp-cal .pp-vac input[type=text] { background: var(--pl-surface); }
+.pp .pp-id-ajout { min-width: 12em; }
+.pp-barre .pm-etat { min-height: 1em; } .pp-confirm .pm-confirm-actions { display: flex; gap: 8px; }

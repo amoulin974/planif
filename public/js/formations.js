@@ -1,4 +1,4 @@
-/* Administration › Formations (UC-13, UC-14 ; 1.1.1 à 1.1.3, 1.1.6), repris du wireframe /wireframes/formations de l'analyse.
+/* Administration › Formations (UC-13, UC-14 ; 1.1.1 à 1.1.3, 1.1.6 ; semestres et promotions, UC-15, dans promotions.js), repris du wireframe /wireframes/formations de l'analyse.
    L'état vient du serveur, qui le renvoie après chaque enregistrement ; chaque champ s'enregistre seul, avec la valeur qu'on
    avait sous les yeux : si elle a changé entre-temps, le serveur refuse et l'écran propose de choisir (T1). */
 (() => {
@@ -14,13 +14,17 @@
 
     // ---------- organisation ----------
     const cmp = (k) => S.composantes.find((x) => x.cle === k), dep = (k) => S.departements.find((x) => x.cle === k), form = (k) => S.formations.find((x) => x.cle === k);
-    const noeud = (k) => cmp(k) || dep(k) || form(k);
+    // un semestre d'une formation est aussi un nœud : sem-3-5 pour le semestre 5 de for-3
+    const semDe = (f, s) => ({cle: `sem-${f.cle.slice(4)}-${s}`, nom: `Semestre ${s}`, f, s});
+    const sem = (k) => { const [g, id, s] = String(k ?? '').split('-'), f = g === 'sem' && form(`for-${id}`); return f && f.semestres.includes(Number(s)) ? semDe(f, Number(s)) : null; };
+    const noeud = (k) => cmp(k) || dep(k) || form(k) || sem(k);
     const formsDe = (k) => S.formations.filter((f) => f.lieu === k), depsDe = (k) => S.departements.filter((d) => d.cmp === k);
-    const parent = (k) => { const x = dep(k)?.cmp || form(k)?.lieu; return noeud(x) ? x : null; };
+    const parent = (k) => { const x = dep(k)?.cmp || form(k)?.lieu || sem(k)?.f.cle; return noeud(x) ? x : null; };
     const parents = (k) => { const l = []; for (let x = parent(k); x; x = parent(x)) l.push(x); return l; };
 
     // ---------- état de l'écran ----------
     let sel = null, ouverts = new Set(), panneau = null, sale = false, attente = null, msg = '', defaire = null, menu = false, archives = false, cherche = '', conflit = null;
+    const P = window.PromosListe({racine, general: false, etat: () => S, poser: (e) => { S = e; }, dessiner: (f, leger) => { if (leger) arbre(); else dessiner(f); }, dire: (t, j) => { msg = t || ''; defaire = j ? {jeton: j} : null; message(); }, salir: (v) => { if (v !== undefined) sale = v; return sale; }});
     // au départ : le premier département qui a des formations, sinon le premier nœud visible
     const depart = () => (S.departements.find((d) => !d.archive && formsDe(d.cle).length) || S.composantes[0] || S.departements[0] || S.formations[0])?.cle || null;
     const statut = (genre, t) => { $('etat').innerHTML = t ? `<span class="pm-point ${genre}"></span>${esc(t)}` : ''; $('etat').classList.toggle('ko', genre === 'ko'); };
@@ -42,16 +46,18 @@
 
     function choisir(k, {pousse = true, focus} = {}) {
         if (sale) { attente = k; $('quitter').hidden = false; $('quitter').querySelector('button').focus(); return; }
-        sel = k; parents(k).forEach((x) => ouverts.add(x)); panneau = null; menu = false; msg = ''; defaire = null; conflit = null;
+        sel = k; parents(k).forEach((x) => ouverts.add(x)); P.oublier(); panneau = null; menu = false; msg = ''; defaire = null; conflit = null;
         if (pousse) { const u = new URL(location); u.searchParams.set('sel', k); history.pushState(null, '', u); }
-        dessiner(focus || `#arbre [data-n="${k}"]`); $('annonce').textContent = `${noeud(k)?.nom} affiché à côté`;
+        dessiner(focus || `#arbre [data-n="${k}"]`); $('annonce').textContent = `${sem(k) ? `${sem(k).f.nom}, semestre ${sem(k).s}` : noeud(k)?.nom} affiché à côté`;
     }
 
     // ---------- arbre ----------
     function arbre() {
         const q = cherche.trim();
-        const li = (x, enfants, infos = '') => { const o = ouverts.has(x.cle) || q; return `<li><div class="fo-n${sel === x.cle ? ' actif' : ''}">${enfants ? `<button type="button" class="fo-plie" data-plie="${x.cle}" aria-expanded="${!!o}" aria-label="${o ? 'Replier' : 'Déplier'} ${esc(x.nom)}"><span aria-hidden="true">${o ? '▾' : '▸'}</span></button>` : '<span class="fo-plie"></span>'}<button type="button" class="fo-nom" data-n="${x.cle}"${sel === x.cle ? ' aria-current="true"' : ''}><span>${esc(x.nom)}${x.archive ? ' <span class="pm-discret">(archivé)</span>' : ''}</span>${infos}</button></div>${enfants && o ? `<ul>${enfants}</ul>` : ''}</li>`; };
-        const F = (f) => q && !mots(q, f.nom, f.codeDiplome, f.codeHyperplanning) ? '' : li(f, '', `<span class="fo-nb" title="Promotions en ${esc(S.annee)}">${f.promotions.length || 'aucune'}<span class="pm-sr"> promotion${f.promotions.length > 1 ? 's' : ''}</span></span>`);
+        const li = (x, enfants, infos = '') => { const o = ouverts.has(x.cle) || (q && !form(x.cle)); return `<li><div class="fo-n${sel === x.cle ? ' actif' : ''}">${enfants ? `<button type="button" class="fo-plie" data-plie="${x.cle}" aria-expanded="${!!o}" aria-label="${o ? 'Replier' : 'Déplier'} ${esc(x.nom)}"><span aria-hidden="true">${o ? '▾' : '▸'}</span></button>` : '<span class="fo-plie"></span>'}<button type="button" class="fo-nom" data-n="${x.cle}"${sel === x.cle ? ' aria-current="true"' : ''}><span>${esc(x.nom)}${x.archive ? ' <span class="pm-discret">(archivé)</span>' : ''}</span>${infos}</button></div>${enfants && o ? `<ul>${enfants}</ul>` : ''}</li>`; };
+        const nombre = (l) => `<span class="fo-nb" title="Promotions en ${esc(S.annee)}">${l.length || 'aucune'}<span class="pm-sr"> promotion${l.length > 1 ? 's' : ''}</span></span>`;
+        const alerte = (l) => { const n = P.aFaire(l); return n ? `<span class="fo-alerte" title="${pl(n, 'promotion', 'promotions')} à compléter"><span aria-hidden="true">⚠ ${n}</span><span class="pm-sr">, ${pl(n, 'promotion', 'promotions')} à compléter</span></span>` : ''; };
+        const F = (f) => q && !mots(q, f.nom, f.codeDiplome, f.codeHyperplanning) ? '' : li(f, f.semestres.map((s) => { const l = f.promotions.filter((p) => p.s === s), sans = f.maquettes.length && !f.choix[s]; return li(semDe(f, s), '', `${nombre(l)}${sans ? '<span class="fo-alerte" title="Maquette à choisir"><span aria-hidden="true">⚠</span><span class="pm-sr">, maquette à choisir</span></span>' : alerte(l)}`); }).join(''), nombre(f.promotions) + alerte(f.promotions));
         const Dp = (d) => { const e = formsDe(d.cle).map(F).join(''); return (d.archive && !archives && sel !== d.cle) || (q && !e && !mots(q, d.nom)) ? '' : li(d, e); };
         const C = (c) => { const e = depsDe(c.cle).map(Dp).join('') + formsDe(c.cle).map(F).join(''); return (c.archive && !archives && sel !== c.cle) || (q && !e && !mots(q, c.nom)) ? '' : li(c, e); };
         // sans droit au-dessus, le département ou la formation est à la racine
@@ -72,24 +78,30 @@
     const plus = () => `<button type="button" class="pm-btn pm-leger" data-a="menu" aria-expanded="${menu}" aria-label="Autres actions">…</button>`;
     const lieux = (garde, nom) => { const l = S.lieux.map((x) => [x.cle, x.nom]); return !garde || l.some(([k]) => k === garde) ? l : [[garde, nom], ...l]; };
     const manque = (t) => `<span class="fo-alerte">⚠ ${t}</span>`;
-    const tableForms = (l) => l.length ? `<div class="lm-boite"><table class="lm-table"><thead><tr><th scope="col">Formation</th><th scope="col">Type</th><th scope="col">Code diplôme</th><th scope="col">Code Hyperplanning</th><th scope="col" class="en-d">Promotions ${esc(S.annee)}</th></tr></thead><tbody>${l.map((f) => `<tr><th scope="row">${lien(f.cle, f.nom)}</th><td>${esc(f.type)}</td><td>${esc(f.codeDiplome) || manque('à saisir')}</td><td>${esc(f.codeHyperplanning) || manque('à saisir')}</td><td class="en-d">${f.promotions.length || 'aucune'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pm-discret">Aucune formation.</p>';
+    const tableForms = (l) => l.length ? `<div class="lm-boite"><table class="lm-table"><thead><tr><th scope="col">Formation</th><th scope="col">Type</th><th scope="col">Code diplôme</th><th scope="col">Code Hyperplanning</th><th scope="col" class="en-d">Promotions ${esc(S.annee)}</th><th scope="col">À compléter</th></tr></thead><tbody>${l.map((f) => `<tr><th scope="row">${lien(f.cle, f.nom)}</th><td>${esc(f.type)}</td><td>${esc(f.codeDiplome) || manque('à saisir')}</td><td>${esc(f.codeHyperplanning) || manque('à saisir')}</td><td class="en-d">${f.promotions.length || 'aucune'}</td><td>${P.aFaire(f.promotions) ? manque(pl(P.aFaire(f.promotions), 'promotion', 'promotions')) : f.promotions.length ? '<span class="pm-discret">✓ complètes</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pm-discret">Aucune formation.</p>';
     function archivage(x) {
         if (!menu) return '';
         const l = [...depsDe(x.cle).filter((d) => !d.archive), ...formsDe(x.cle)].map((y) => esc(y.nom));
         return `<div class="en-detail"><button type="button" class="pm-btn pm-petit pm-danger" data-a="archiver"${l.length ? ' disabled aria-describedby="r-arch"' : ''}>Archiver</button><span id="r-arch">${nb(l.length ? `Impossible tant qu'il reste : ${l.join(', ')}. Rattachez-les d'abord ailleurs.` : 'Rien n\'y est rattaché. On archive, on ne supprime pas ; un administrateur peut désarchiver.')}</span></div>`;
     }
     const panFormation = (k) => `<form class="en-panneau" data-genre="formation" autocomplete="off" novalidate><div class="en-tete"><h3>Créer une formation</h3></div><div class="fo-champs"><label>Libellé<input name="nom" maxlength="80"></label><label>Type<select name="type">${opt(S.types.map((x) => [x, x]), 'BUT')}</select></label><label>Rattachement<select name="lieu">${opt(lieux(), k)}</select></label><label>Code diplôme (Apogée)<input name="codeDiplome" maxlength="20"></label><label>Code Hyperplanning<input name="codeHyperplanning" maxlength="30"><span class="en-aide">peut être complété plus tard</span></label></div><div class="fo-erreur" role="alert" hidden></div><div class="en-ligne fo-bas"><button type="submit" class="pm-btn pm-principal">Créer la formation</button><button type="button" class="pm-btn" data-a="fermer">Annuler</button></div></form>`;
-    const tablePromos = (f) => f.promotions.length ? `<div class="lm-boite"><table class="lm-table"><thead><tr><th scope="col">Promotion</th><th scope="col">Parcours</th><th scope="col" class="en-d">Effectif</th><th scope="col">Code Hyperplanning</th><th scope="col" class="en-d">Modules</th><th scope="col">Modification</th></tr></thead><tbody>${f.promotions.map((p) => `<tr><th scope="row" title="${esc(p.libelle)}">${esc(p.nom)}</th><td>${esc(p.parcours) || '<span class="pm-discret">commun</span>'}</td><td class="en-d">${p.effectif || manque('à saisir')}</td><td>${esc(p.hp) || manque('à saisir')}</td><td class="en-d">${p.modules}</td><td>${p.etat === 'ouverte' ? '<span class="pm-discret">ouverte</span>' : `<span class="pm-pastille neutre">${p.etat === 'fermée' ? 'ⓘ' : '🔒'} ${esc(p.etat)}</span>`}</td></tr>`).join('')}</tbody></table></div>` : `<p class="pm-discret">Aucune promotion en ${esc(S.annee)}.</p>`;
+    const lienMaquette = (m) => D.promos.liens.maquette ? `<a href="${esc(D.promos.liens.maquette.replace(/0$/, m.id))}">${esc(m.nom)}</a>` : esc(m.nom);
+    function detailSemestre({f, s}) {
+        const p = P.detail(f, s), creer = f.modifPromos && f.promotions.some((x) => x.s === s) && D.promos.liens.modules;
+        return `${tete(`${esc(f.nom)}, semestre ${s}`, p.boutons)}<p class="pm-discret">Toutes les promotions de ce semestre en ${esc(S.annee)}. ${lien(f.cle, 'Voir toute la formation')}${creer ? ` · <a href="${esc(creer)}?formation=${f.cle.slice(4)}&amp;semestre=${s}">Créer ses modules depuis la maquette</a>` : ''}</p>${p.choix}${p.corps}`;
+    }
     function detail() {
         const x = noeud(sel);
         if (!x) return tete('Aucune formation') + (S.admin ? '<p>Commencez par ajouter une composante, puis ses départements et ses formations.</p>' : '');
+        if (sem(sel)) return detailSemestre(x);
         if (form(sel)) {
-            const f = x, l = f.promotions.length;
+            const f = x, p = P.detail(f, null);
             return `${tete(esc(f.nom))}<section class="fo-bloc"><div class="fo-champs">
                 ${champ(f, 'nom', 'Libellé', f.modif)}<label>Type<select data-champ="type" data-avant="${esc(f.type)}"${f.modif ? '' : ' disabled'}>${opt(S.types.map((t) => [t, t]), f.type)}</select></label>
                 <label>Rattachement<select data-champ="lieu" data-avant="${esc(f.lieu)}"${f.rattacher ? '' : ' disabled'}>${opt(lieux(f.lieu, f.lieuNom), f.lieu)}</select>${f.modif && !f.rattacher ? '<span class="en-aide">par un responsable du département</span>' : ''}</label>
-                ${champ(f, 'codeDiplome', 'Code diplôme (Apogée)', f.modif, '', 20)}${champ(f, 'codeHyperplanning', 'Code Hyperplanning', f.modif, '', 30)}</div><div class="fo-erreur" id="d-err" role="alert" hidden></div></section>
-                <h3>Promotions ${esc(S.annee)}${l ? ` <span class="pm-discret">${l}</span>` : ''}</h3>${tablePromos(f)}`;
+                ${champ(f, 'codeDiplome', 'Code diplôme (Apogée)', f.modif, '', 20)}${champ(f, 'codeHyperplanning', 'Code Hyperplanning', f.modif, '', 30)}</div><div class="fo-erreur" id="d-err" role="alert" hidden></div>
+                <p class="fo-maqs"><strong>Maquettes</strong> ${f.maquettes.length ? f.maquettes.map(lienMaquette).join(' · ') : `aucune.${D.promos.liens.maquettes ? ` <a href="${esc(D.promos.liens.maquettes)}">Remplir une maquette</a>` : ''}`}</p>${p.choix}</section>
+                <div class="fo-tete"><h3>Promotions ${esc(S.annee)}</h3><span class="fo-fin">${p.boutons}</span></div>${p.corps}`;
         }
         const c = cmp(sel);
         if (x.archive) return `${tete(esc(x.nom), S.admin ? '<button type="button" class="pm-btn" data-a="desarchiver">Désarchiver</button>' : '')}<p>Archivé${N}: ses années passées restent consultables.</p>`;
@@ -106,7 +118,10 @@
         const ro = !S.admin && !S.lieux.length && !S.formations.some((f) => f.modif);
         $('b-ro').hidden = !ro; $('b-ro').textContent = `ⓘ Lecture seule${N}: vous n'avez la modification sur aucune formation.`;
         $('quitter').hidden = true;
-        arbre(); pied(); $('contenu').innerHTML = detail(); message();
+        const boite = $('contenu').querySelector('.lm-boite')?.scrollTop, y = scrollY;
+        arbre(); pied(); $('contenu').innerHTML = detail(); P.apres(); message();
+        if (boite) $('contenu').querySelector('.lm-boite')?.scrollTo(0, boite);
+        scrollTo(0, y);
         if (focus) document.querySelector(focus)?.focus({preventScroll: focus.startsWith('#arbre')});
     }
     function message() {
@@ -143,12 +158,12 @@
         composante: () => ouvrir('composante'), departement: () => ouvrir('departement'), formation: () => ouvrir('formation'),
         fermer: () => { const p = panneau; panneau = null; sale = false; dessiner(`[data-a="${p}"]`); },
         menu: () => { menu = !menu; dessiner('[data-a="menu"]'); },
-        rester: () => { attente = null; $('quitter').hidden = true; document.querySelector('.en-panneau input')?.focus(); },
+        rester: () => { attente = null; $('quitter').hidden = true; document.querySelector('.en-panneau input, .en-panneau select')?.focus(); },
         partir: () => { sale = false; choisir(attente); },
         archiver: () => archiver('1'), desarchiver: () => archiver('0'),
         mienne: () => { const t = document.querySelector(`[data-champ="${conflit.k}"]`); t.dataset.avant = conflit.actuel; enregistrer(t); t.focus(); },
         sienne: () => recharger(),
-        defaire: async () => { const d = defaire; defaire = null; const r = await envoyer(d.archive ? 'archiver' : 'champ', d); msg = r.ok ? 'Annulé.' : r.erreur; if (r.ok) sel = d.cle; dessiner('#d-titre'); },
+        defaire: async () => { const d = defaire; defaire = null; if (d.jeton) return P.annuler(d.jeton); const r = await envoyer(d.archive ? 'archiver' : 'champ', d); msg = r.ok ? 'Annulé.' : r.erreur; if (r.ok) sel = d.cle; dessiner('#d-titre'); },
     };
     // « Prendre l'autre » : l'état affiché date d'avant la modification de l'autre personne, on recharge la page sur le même nœud
     function recharger() { const u = new URL(location); u.searchParams.set('sel', sel); location.replace(u); }
@@ -162,6 +177,7 @@
     racine.addEventListener('click', (ev) => {
         const b = ev.target.closest('button, a[data-n]'); if (!b || b.disabled) return; const d = b.dataset;
         if (d.n) { if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; ev.preventDefault(); choisir(d.n, b.closest('#arbre') ? {} : {focus: '#d-titre'}); }
+        else if (d.creer) { choisir(semDe(sem(sel)?.f || form(sel), d.creer).cle); P.ouvrirDepuis(); }
         else if (d.a) ACTIONS[d.a]();
         else if (d.plie) { if (!ouverts.delete(d.plie)) ouverts.add(d.plie); arbre(); document.querySelector(`[data-plie="${d.plie}"]`).focus(); }
     });
@@ -172,10 +188,11 @@
         if (t.dataset?.champ && t.tagName === 'INPUT') {
             if (ev.key === 'Enter') enregistrer(t);
             if (ev.key === 'Escape') { t.value = t.dataset.avant; t.removeAttribute('aria-invalid'); erreur($('d-err'), null); conflit = null; statut('', ''); t.select(); }
-        } else if (ev.key === 'Escape' && t.closest('.en-panneau') && !sale) ACTIONS.fermer();
+        } else if (ev.key === 'Escape' && t.closest('.en-panneau[data-genre]') && !sale) ACTIONS.fermer();
     });
     racine.addEventListener('submit', async (ev) => {
-        ev.preventDefault(); const o = ev.target, bouton = o.querySelector('[type=submit]'), v = Object.fromEntries(new FormData(o));
+        const o = ev.target; if (!o.dataset.genre) return; // les promotions : promotions.js
+        ev.preventDefault(); const bouton = o.querySelector('[type=submit]'), v = Object.fromEntries(new FormData(o));
         if (bouton.disabled) return;
         bouton.disabled = true;
         const r = await envoyer('creer', {genre: o.dataset.genre, ...(o.dataset.genre === 'departement' ? {lieu: sel} : {}), ...v});
