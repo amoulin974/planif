@@ -14,6 +14,10 @@
    saisie dans la ligne, enregistrée case par case ; chercher avant de créer ; reprise de l'année précédente. #}
 <main class="pm lm en" id="en">
     <div class="pm-bandeau info" id="b-ro" hidden></div>
+    {% if etat.statuts is empty and not etat.close and etat.formations|filter(f => f.modif)|length %}
+    <div class="pm-bandeau info" id="b-statuts"><span aria-hidden="true">⚠</span> Aucun statut n'existe encore, on ne peut donc pas en choisir.
+        {% if app.user.administrateur %}<a href="{{ path('referentiels', {onglet: 'statuts'}) }}">Créer les statuts dans les Référentiels</a>{% else %}Un administrateur doit les créer dans les Référentiels.{% endif %}</div>
+    {% endif %}
     <header class="lm-tete">
         <h1 id="titre" tabindex="-1">Enseignants <span class="lm-annee">{{ etat.annee }}</span></h1>
         <span class="pm-etat" id="etat" role="status"></span>

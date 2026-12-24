@@ -212,3 +212,28 @@ def test_annee_changee_ailleurs_et_lecture(ouvrir):
     aller(lecteur, f'?formation={but}')
     ligne = texte(lecteur, 'tr:has-text("Leroy")')
     assert '96 h' in ligne and 'responsabilité' not in ligne and 'motif' not in texte(lecteur, '#note')
+
+
+def test_sans_aucun_statut(ouvrir):
+    """Après la mise à jour d'une base existante, la liste des statuts est vide : la page le dit, et on les crée dans les référentiels."""
+    page = ouvrir('ilambert')
+    aller(page)
+    assert page.locator('#b-statuts').count() == 0
+    with sqlite3.connect(BASE) as b:
+        for r in ('UPDATE personne_annee SET statut_id = NULL', 'DELETE FROM statut_annee', 'DELETE FROM statut'):
+            b.execute(r)
+    aller(page)
+    page.click('#b-statuts a')
+    page.wait_for_url('**/referentiels?onglet=statuts*')
+    page.click('[data-a="ajout"]')
+    page.fill('#f-ajout [name=nom]', 'Statut fictif')
+    page.keyboard.press('Enter')
+    ob = page.get_by_label('Obligation, Statut fictif', exact=True)
+    ob.fill('100')
+    ob.press('Tab')
+    page.wait_for_function("document.getElementById('etat').textContent.startsWith('Enregistré')")
+    aller(page.goto(page.url.split('/referentiels')[0] + '/enseignants') and page)
+    assert page.locator('#b-statuts').count() == 0
+    s = page.locator('#boite select[aria-label^="Statut, "]').first
+    s.select_option(label='Statut fictif')
+    enregistre(page)
