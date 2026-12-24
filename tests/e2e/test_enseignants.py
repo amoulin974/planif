@@ -234,6 +234,7 @@ def test_sans_aucun_statut(ouvrir):
     page.wait_for_function("document.getElementById('etat').textContent.startsWith('Enregistré')")
     aller(page.goto(page.url.split('/referentiels')[0] + '/enseignants') and page)
     assert page.locator('#b-statuts').count() == 0
+    page.select_option('#f-form', label='BUT Informatique')
     s = page.locator('#boite select[aria-label^="Statut, "]').first
     s.select_option(label='Statut fictif')
     enregistre(page)
