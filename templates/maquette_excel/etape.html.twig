@@ -1,0 +1,10 @@
+{% extends 'maquette_excel/_page.html.twig' %}
+
+{% set donnees = {
+    mode: 'etape', nom: etape.libelle, fichier: fichier, exporte: export ? export|date('d/m/Y à H:i') : null, close: annee.etat.value == 'close',
+    urls: {exporter: path('etape_exporter_fichier', {id: etape.id}), analyser: path('etape_importer_analyser', {id: etape.id}), appliquer: path('etape_importer_appliquer', {id: etape.id})},
+} %}
+
+{% block title %}{{ etape.libelle }}, fichier Excel — La planif{% endblock %}
+{% block fil %}{{ etape.libelle }}, fichier Excel{% endblock %}
+{% block titre %}{{ etape.libelle }}{% endblock %}

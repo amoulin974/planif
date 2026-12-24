@@ -1,0 +1,10 @@
+{% extends 'maquette_excel/_page.html.twig' %}
+
+{% set donnees = {
+    mode: 'universite', nom: maquette.nom, pleine: maquette.etapes|length > 0,
+    urls: {analyser: path('maquette_importer_analyser', {id: maquette.id}), appliquer: path('maquette_importer_appliquer', {id: maquette.id})},
+} %}
+
+{% block title %}Importer — {{ maquette.nom }} — La planif{% endblock %}
+{% block fil %}Importer{% endblock %}
+{% block titre %}Maquette {{ maquette.nom }}{% endblock %}

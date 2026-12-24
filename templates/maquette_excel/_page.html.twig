@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">
+<link rel="stylesheet" href="{{ asset('css/maquette-excel.css') }}">
+{% endblock %}
+
+{% block body %}
+{# Maquette et Excel (UC-3 ; 2.1.1, 2.1.2, 2.1.11), repris du wireframe /wireframes/maquette de l'analyse. Le contenu est dessiné par maquette-excel.js. #}
+<main class="pm mq" id="mq">
+    <header class="pm-barre">
+        <nav class="pm-fil-app" aria-label="Fil d'Ariane">
+            {% if lienMaquettes %}<a href="{{ lienMaquettes }}">Maquettes</a>{% else %}<span>Maquettes</span>{% endif %} <span aria-hidden="true">›</span>
+            {% if lienMaquette %}<a href="{{ lienMaquette }}">{{ maquette.nom }}</a>{% else %}<span>{{ maquette.nom }}</span>{% endif %} <span aria-hidden="true">›</span>
+            <span aria-current="page">{% block fil %}{% endblock %}</span>
+        </nav>
+        <div class="pm-barre-l1">
+            <h1 id="titre" tabindex="-1">{% block titre %}{% endblock %}</h1>
+            <span class="pm-badge" title="Chaque modification est tracée">{{ maquette.etat.value }}</span>
+            <span class="pm-etat" id="etat" role="status"></span>
+        </div>
+    </header>
+    {% if not modifiable %}<div class="pm-bandeau info">ⓘ Lecture seule&nbsp;: {{ annee.etat.value == 'close' ? "l'année " ~ annee.code ~ ' est close' : "vous n'avez pas la modification sur cette formation" }}.</div>{% endif %}
+    <div class="pm-bandeau info" id="message" role="status" hidden></div>
+    <div class="pm-bandeau bloquant" id="erreur" role="alert" hidden></div>
+    <p class="pm-sr" id="annonce" role="status"></p>
+    <div id="contenu">{% block contenu %}{% endblock %}</div>
+</main>
+
+<script type="application/json" id="donnees">{{ (donnees|merge({
+    jeton: csrf_token(jeton),
+    modifiable: modifiable,
+    imports: imports,
+    annuler: path('maquette_import_annuler', {id: 0}),
+    retour: lienMaquette,
+}))|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/commun.js') }}"></script><script src="{{ asset('js/maquette-excel.js') }}"></script>{% endblock %}

@@ -26,7 +26,7 @@ final class MenuPrincipal
 
     /** route de la page → entrée courante */
     private const COURANT = ['modules' => 'modules', 'module' => 'modules', 'personnes' => 'admin-droits', 'personne_droits' => 'admin-droits', 'formations' => 'admin-formations',
-        'maquette' => 'maquettes', 'promotion' => 'promotions', 'enseignants' => 'services-enseignants', 'calendrier' => 'admin-calendrier', 'referentiels' => 'admin-referentiels', 'annee' => 'admin-annee', 'modules_creer' => 'modules'];
+        'maquette' => 'maquettes', 'maquette_importer' => 'maquettes', 'maquette_generer' => 'maquettes', 'etape_exporter' => 'maquettes', 'etape_importer' => 'maquettes', 'promotion' => 'promotions', 'enseignants' => 'services-enseignants', 'calendrier' => 'admin-calendrier', 'referentiels' => 'admin-referentiels', 'annee' => 'admin-annee', 'modules_creer' => 'modules'];
 
     public function __construct(private readonly RouterInterface $router, private readonly Droits $droits, private readonly AnneeTravail $annees)
     {

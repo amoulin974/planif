@@ -8,6 +8,7 @@ framework:
             - module
             - droits
             - formations
+            - maquette-excel
             - modules
             - annees
             - enseignants
