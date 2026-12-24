@@ -43,5 +43,8 @@ class Decoupage
 
     /** @return Collection<int, Groupe> */
     public function getGroupes(): Collection { return $this->groupes; }
+    public function setNom(string $n): static { $this->nom = $n; return $this; }
+    public function getRang(): int { return $this->rang; }
+    public function retirerGroupe(Groupe $g): static { $this->groupes->removeElement($g); return $this; }
     public function ajouterGroupe(Groupe $g): static { $this->groupes->add($g); return $this; }
 }

@@ -573,8 +573,8 @@ class Enseignants
     {
         $f = ctype_digit($id) ? $this->em->find(Formation::class, (int) $id) : null;
         $this->exiger(null !== $f, 'Formation introuvable : rechargez la page.', 404);
-        $this->exiger($this->droits->surNoeud($moi, $a, $f, true), 'Vous n\'avez pas la modification sur ' . $f->getNom() . '.');
         $this->anneeOuverte($a);
+        $this->exiger($this->droits->surNoeud($moi, $a, $f, true), 'Vous n\'avez pas la modification sur ' . $f->getNom() . '.');
 
         return $f;
     }

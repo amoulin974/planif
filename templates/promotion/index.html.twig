@@ -1,0 +1,36 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Promotions — La planif{% endblock %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="{{ asset('css/module.css') }}">
+<link rel="stylesheet" href="{{ asset('css/liste-modules.css') }}">
+<link rel="stylesheet" href="{{ asset('css/formations.css') }}">
+<link rel="stylesheet" href="{{ asset('css/promotions.css') }}">
+{% endblock %}
+
+{% block body %}
+{# Toutes les promotions de l'année (UC-15), repris du wireframe /wireframes/formations?vue=promotions de l'analyse. #}
+{% set semestres = [] %}{% for f in etat.formations %}{% for s in f.semestres %}{% if s not in semestres %}{% set semestres = semestres|merge([s]) %}{% endif %}{% endfor %}{% endfor %}
+<main class="pm lm fo" id="fo">
+    <header class="lm-tete">
+        <h1 id="titre" tabindex="-1">Promotions <span class="lm-annee">{{ etat.annee }}</span></h1>
+        <span class="pm-etat" id="etat" role="status"></span>
+    </header>
+    <div class="pm-bandeau info" id="b-ro" hidden></div>
+    <div class="pm-bandeau info" id="message" role="status" hidden></div>
+    <p class="pm-sr" id="annonce" role="status"></p>
+    <form class="lm-filtres" role="search" aria-label="Filtrer les promotions" autocomplete="off">
+        <label>Formation <select data-f="form"><option value="">Toutes</option>{% for f in etat.formations %}<option value="{{ f.cle }}">{{ f.nom }}</option>{% endfor %}</select></label>
+        <label>Semestre <select data-f="sem"><option value="">Tous</option>{% for s in semestres|sort %}<option value="{{ s }}">S{{ s }}</option>{% endfor %}</select></label>
+        <label class="lm-cherche">Chercher <input type="search" data-f="texte" placeholder="nom, parcours, code"></label>
+        <label class="en-case"><input type="checkbox" data-f="inc"> À compléter</label>
+    </form>
+    <div id="g-liste"></div>
+    <p class="en-note" id="g-creer"></p>
+</main>
+
+<script type="application/json" id="donnees">{{ {etat: etat, promos: promotions_ecran()}|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+{% endblock %}
+
+{% block javascripts %}<script src="{{ asset('js/commun.js') }}"></script><script src="{{ asset('js/promotions.js') }}"></script>{% endblock %}

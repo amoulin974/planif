@@ -66,5 +66,5 @@ window.PL = (() => {
     }
     const donnees = () => JSON.parse($('donnees').textContent);
     const lecture = (oui, t) => { $('b-ro').hidden = !oui; $('b-ro').textContent = nb(`ⓘ Lecture seule : ${t}`); if ($('etat')) $('etat').hidden = oui; };
-    return {$, N, esc, nb, pl, nbr, plat, opt, nombre, ecran, colonnes, envoyer, donnees, lecture, erreur};
+    return {$, N, esc, nb, pl, nbr, plat, opt, nombre, ecran, colonnes, envoyer, donnees, lecture, erreur, apres};
 })();

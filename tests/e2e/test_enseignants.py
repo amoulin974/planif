@@ -157,6 +157,12 @@ def test_reprendre_l_annee_precedente(ouvrir):
     cx.commit()
     but = cx.execute("SELECT id FROM formation WHERE nom = 'BUT Informatique'").fetchone()[0]
     cx.close()
+    # l'année par défaut change à la connexion suivante
+    page.context.clear_cookies()
+    page.goto(page.url.split('/modules')[0] + '/connexion')
+    page.select_option('#login', 'ilambert')
+    page.click('.connexion-demo button[type=submit]')
+    page.wait_for_url('**/modules')
     aller(page, f'?formation={but}')
     assert 'Aucun enseignant dans BUT Informatique pour 2027-2028' in texte(page, '#boite')
     page.click('#boite [data-a=reprendre]')
