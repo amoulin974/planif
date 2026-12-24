@@ -58,7 +58,7 @@
     /** Une demande à la fois ; rend la réponse, l'état à jour étant déjà pris. */
     async function demander(url, corps) {
         if (occupe) return null; occupe = true; X.dessiner();
-        const r = await PL.envoyer(url, {...lieu(), ...corps}, jeton); occupe = false;
+        const r = await PL.envoyer(url, {annee: S.annee, ...lieu(), ...corps}, jeton); occupe = false;
         if (r.ok) { S = r.etat; $('etat').innerHTML = ''; }
         return r;
     }

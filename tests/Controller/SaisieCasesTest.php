@@ -119,4 +119,21 @@ class SaisieCasesTest extends AvecDonneesDeDemo
         self::assertSame(200, $statut);
         self::assertSame(['plan' => 'Salle 120', 'peda' => 'Rendu du projet', 'cmtd' => true, 'tdtp' => false], $this->etat($m)['remarques']['2026-12-07']);
     }
+
+    /** Un identifiant Hyperplanning peut contenir une barre ou un accent : le choix du groupe est gardé tel quel, ou refusé, jamais écarté en silence. */
+    public function testLeGroupeChoisiEstGardeOuRefuse(): void
+    {
+        $this->connecter('adurand');
+        $m = $this->module('Dév web');
+        $e = $this->etat($m);
+        $t = $this->idType($e, 'CM', 1.5);
+        $lundi = $e['calendrier'][12][0];
+        $cle = "$lundi|" . $this->idEnseignant($e, 'A. Durand') . "|$t";
+        $v = $e['cases'][$cle]['v'] ?? 0;
+        [, $r] = $this->json("/modules/{$m->getId()}/cases", ['cases' => [['cle' => $cle, 'n' => 1, 'v' => $v, 'grp' => ['1:S3A/TD1 é']]]]);
+        self::assertArrayHasKey($cle, $r['ok'], json_encode($r));
+        self::assertSame(['1:S3A/TD1 é'], $this->etat($m)['cases'][$cle]['grp']);
+        [, $r] = $this->json("/modules/{$m->getId()}/cases", ['cases' => [['cle' => $cle, 'n' => 1, 'v' => $r['ok'][$cle], 'grp' => ["1:a\nb"]]]]);
+        self::assertArrayHasKey($cle, $r['refus']);
+    }
 }

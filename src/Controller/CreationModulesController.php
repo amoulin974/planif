@@ -125,6 +125,9 @@ class CreationModulesController extends AbstractController
         if (!\is_array($corps)) {
             return new JsonResponse(['erreur' => 'Requête incomplète.'], 400);
         }
+        if (isset($corps['annee']) && $corps['annee'] !== $this->annee()->getCode()) { // changée dans un autre onglet
+            return new JsonResponse(['erreur' => 'Vous travaillez maintenant sur ' . $this->annee()->getCode() . ' : rechargez la page.'], 409);
+        }
         try {
             return new JsonResponse($action($corps));
         } catch (Refus $e) {

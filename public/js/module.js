@@ -39,9 +39,9 @@
     function composition(t) {
         const parPromo = promotions.map((p) => ({p: p.nom, d: decoupagesDe(p.nom, t.type).find((x) => x.nom === t.dec?.[p.nom])})).filter((x) => x.d);
         if (parPromo.length < promotions.length) return {lignes: [], inegal: false};
-        if (!reunit(t)) return {lignes: parPromo.flatMap(({p, d}) => d.ids.map((id) => [p, id])).map(([p, id], k) => `Groupe ${k + 1}${N}: ${id} <span class="pm-discret">(${p})</span>`), inegal: false};
+        if (!reunit(t)) return {lignes: parPromo.flatMap(({p, d}) => d.ids.map((id) => [p, id])).map(([p, id], k) => `Groupe ${k + 1}${N}: ${esc(id)} <span class="pm-discret">(${esc(p)})</span>`), inegal: false};
         const max = Math.max(...parPromo.map(({d}) => d.n));
-        return {lignes: Array.from({length: max}, (_, k) => `Groupe ${k + 1}${N}: ${parPromo.map(({d}) => d.ids[k]).filter(Boolean).join(' + ')}`), inegal: new Set(parPromo.map(({d}) => d.n)).size > 1};
+        return {lignes: Array.from({length: max}, (_, k) => `Groupe ${k + 1}${N}: ${esc(parPromo.map(({d}) => d.ids[k]).filter(Boolean).join(' + '))}`), inegal: new Set(parPromo.map(({d}) => d.n)).size > 1};
     }
     const N = '\u00a0';
     // ---------- groupes de chaque séance (proposition 3, 18/12/2026) ----------
@@ -244,7 +244,7 @@
                         if (e.statut !== 409 && e.statut !== 422) throw e;
                         // entête modifiée entre-temps par quelqu'un d'autre, ou refusée : on repart de l'état du serveur
                         if (e.donnees?.etat) { rechargerGardantLocal(e.donnees.etat); } else { base.entete = JSON.stringify(payloadEntete()); encore = true; }
-                        tout(); toast(`⚠ ${esc(e.message)}`);
+                        tout(); toast(`⚠ ${e.message}`);
                     }
                 }
                 const lot = casesAEnvoyer();
@@ -266,8 +266,8 @@
                 [...attente].forEach((c) => { if (c === '*' || !casesAEnvoyer().some((x) => x.cle === c)) { attente.delete(c); if (c !== '*') decorer(c); } });
             } catch (e) {
                 if (e.reseau) coupure();
-                else if (e.statut === 403) { attente.clear(); toast(`⛔ ${esc(e.message)}`); rafraichir(true); }
-                else { attente.clear(); toast(`⛔ Enregistrement impossible${N}: ${esc(e.message)}`); }
+                else if (e.statut === 403) { attente.clear(); toast(`⛔ ${e.message}`); rafraichir(true); }
+                else { attente.clear(); toast(`⛔ Enregistrement impossible${N}: ${e.message}`); }
             } finally {
                 synchro = null; etat();
                 if (encore && !coupe) { encore = false; planifier(); }
@@ -286,7 +286,7 @@
         conflits.set(cle, c); attente.delete(cle);
         annoncer(`${c.par || 'Quelqu\'un'} a enregistré ${affiche(c.n) || 'vide'} dans ${position(cle)} avant vous : votre valeur n'est pas enregistrée.`, true);
         if (actif === 'c:' + cle) proposerConflit();
-        else toast(`⚠ ${esc(position(cle))}${N}: ${esc(c.par || "quelqu'un")} a enregistré ${affiche(c.n) || 'vide'} avant vous. Choisissez la valeur à garder dans les alertes.`);
+        else toast(`⚠ ${position(cle)}${N}: ${c.par || "quelqu'un"} a enregistré ${affiche(c.n) || 'vide'} avant vous. Choisissez la valeur à garder dans les alertes.`);
     }
     function proposerConflit() {
         const cle = actif?.startsWith('c:') ? actif.slice(2) : null, c = cle && conflits.get(cle); if (!c) return;
@@ -300,7 +300,7 @@
     }
     function refusServeur(cle, raison) {
         attente.delete(cle); appliquerServeur(cle, base.cases[cle] || VIDE, true);
-        toast(`⛔ ${esc(position(cle))}${N}: refusé, ${esc(raison)}.`);
+        toast(`⛔ ${position(cle)}${N}: refusé, ${raison}.`);
     }
     // ---------- coupure : la saisie est suspendue, les saisies non confirmées sont renvoyées à la reconnexion ----------
     function coupure() {
@@ -388,7 +388,7 @@
     function confirmer({ancre, titre, html, boutons}) {
         fermerConfirm(false);
         const c = $('confirm'), corps = $('entete-corps');
-        c.innerHTML = `<p class="pm-confirm-titre" id="confirm-titre"><span aria-hidden="true">⚠ </span>${titre}</p>${html}<div class="pm-confirm-actions"></div>`;
+        c.innerHTML = `<p class="pm-confirm-titre" id="confirm-titre"><span aria-hidden="true">⚠ </span>${esc(titre)}</p>${html}<div class="pm-confirm-actions"></div>`;
         boutons.forEach((b) => {
             const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'pm-btn ' + (b.cls || ''); bt.textContent = b.lib;
             bt.addEventListener('click', () => { fermerConfirm(false); b.action?.(); });
@@ -417,7 +417,7 @@
     let minuterieToast;
     function toast(texte, snap) {
         const t = $('toast');
-        t.innerHTML = `<span>${texte}</span>`;
+        t.innerHTML = `<span>${esc(texte)}</span>`; // texte seul : les noms saisis n'y deviennent jamais du HTML
         if (snap) {
             const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Annuler';
             b.addEventListener('click', () => { if (typeof snap === 'function') snap(); else restaurer(snap); t.hidden = true; enregistrerSimple(); tout(); annoncer('Modification annulée.'); elementActif()?.focus({preventScroll: true}); });
@@ -438,7 +438,7 @@
             html: `<p><strong>${pluriel(n, 'séance planifiée serait supprimée', 'séances planifiées seraient supprimées')}</strong>, sur ${sems.length > 1 ? sems.length + ' semaines' : '1 semaine'} : ${sems.map(libS).join(', ')}.</p>
                    <p class="pm-discret">${presents.length ? `${esc(presents.map((p) => p.nom).join(', '))} ${presents.length > 1 ? 'verront' : 'verra'} ce retrait. ` : ''}Vous pourrez l'annuler juste après.</p>`,
             boutons: [
-                {lib: "Vider d'abord", action: () => { aVider = new Set(cles); tout(); allerCle(cles[0]); message(`Les ${cles.length} cases concernées par le retrait de ${quoi} sont encadrées en pointillés : videz-les, puis retirez-le.`, 'info', true); }},
+                {lib: "Vider d'abord", action: () => { aVider = new Set(cles); tout(); allerCle(cles[0]); message(`Les ${cles.length} cases concernées par le retrait de ${esc(quoi)} sont encadrées en pointillés : videz-les, puis retirez-le.`, 'info', true); }},
                 {lib: 'Retirer quand même', cls: 'pm-danger', action: () => { const snap = photo(); faire(); aVider.clear(); enregistrerSimple(); tout(); toast(`Retiré : ${quoi} (${pluriel(n, 'séance supprimée', 'séances supprimées')}).`, snap); }},
                 {lib: 'Annuler', cls: 'pm-leger', action: () => ancre.focus()},
             ],
@@ -503,7 +503,7 @@
                     <select class="pm-ctrl" data-k="porteuse" ${t.reunir ? '' : 'disabled'} title="Promotion qui porte la séance quand les promotions sont réunies : ses heures comptent sur l'élément de sa maquette" aria-label="Promotion qui porte le ${esc(libType(t))}">${promotions.map((p) => `<option ${p.nom === (t.porteuse || promotions[0].nom) ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></td>` : ''}
                 <td class="pm-dec-total">${t.sansDecoupage ? '<span class="pm-discret">—</span>' : `<details class="pm-compo"><summary><strong>${t.groupes} gr.</strong>${promotions.length > 1 ? ` <span class="pm-discret">${reunit(t) ? 'réunies' : 'additionnés'}</span>` : ''}</summary>
                     <ol>${compo.lignes.map((l) => `<li>${l}</li>`).join('')}</ol>${compo.inegal ? `<p class="pm-msg attention">⚠ Nombres de groupes différents${N}: certains groupes ne sont pas réunis.</p>` : ''}</details>`}</td>
-                <td><select class="pm-ctrl" data-k="salle" aria-label="Salle par défaut du ${esc(libType(t))}">${SALLES.map((x) => `<option ${x === t.salle ? 'selected' : ''}>${x}</option>`).join('')}</select></td><td></td>`;
+                <td><select class="pm-ctrl" data-k="salle" aria-label="Salle par défaut du ${esc(libType(t))}">${SALLES.map((x) => `<option ${x === t.salle ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></td><td></td>`;
             const sd = tr.querySelector('[data-k=duree]');
             sd.addEventListener('change', () => {
                 const nd = Number(sd.value), ancien = libType(t);
@@ -1424,7 +1424,7 @@
                 : (() => { const [ss, ee] = cles[0].split('|'); const e = ensDe(Number(ee)); return `${libS(ss)} · ${e ? e.nom : '?'}`; })();
             $('cel-salle').innerHTML = (salleCommune === null ? '<option value="__plusieurs" selected disabled>plusieurs salles</option>' : '')
                 + `<option value="" ${salleCommune === '' ? 'selected' : ''}>${defauts.length === 1 ? 'par défaut : ' + esc(defauts[0]) : 'par défaut de chaque colonne'}</option>`
-                + SALLES.filter((x) => !(defauts.length === 1 && x === defauts[0])).map((x) => `<option ${x === salleCommune ? 'selected' : ''}>${x}</option>`).join('');
+                + SALLES.filter((x) => !(defauts.length === 1 && x === defauts[0])).map((x) => `<option ${x === salleCommune ? 'selected' : ''}>${esc(x)}</option>`).join('');
             $('cel-eval').checked = evals.length === 1 && evals[0];
             $('cel-eval').indeterminate = evals.length > 1;
             $('cel-salle').disabled = $('cel-eval').disabled = ro() || !pleines.length;
@@ -1476,7 +1476,7 @@
         const incoh = pleines.filter(incoherente);
         z.innerHTML = titre + `<table class="pm-tab-groupes${raison ? ' pm-desactive' : ''}"><thead><tr><th scope="col"><span class="pm-sr">Séance par groupe</span></th>${liste.map((g) => `<th scope="col" title="${esc(g.titre)}">${esc(g.lib)}</th>`).join('')}</tr></thead><tbody>`
             + Array.from({length: n}, (_, r) => `<tr><th scope="row">${n > 1 ? (r ? r + 1 + 'e séance' : '1re séance') : 'Séance'}</th>${liste.map((g) => { const cr = `${r + 1}:${g.id}`, e = raison ? 'non' : etat(cr);
-                return `<td><input type="checkbox" data-cr="${cr}" ${e === 'oui' ? 'checked' : ''} ${e === 'mixte' ? 'data-mixte="1"' : ''} ${raison || ro() ? 'disabled' : ''} aria-label="${esc(g.lib)}, ${n > 1 ? `${r + 1}e séance` : 'séance'}${e === 'mixte' ? ', dans une partie des cases' : ''}"></td>`; }).join('')}</tr>`).join('')
+                return `<td><input type="checkbox" data-cr="${esc(cr)}" ${e === 'oui' ? 'checked' : ''} ${e === 'mixte' ? 'data-mixte="1"' : ''} ${raison || ro() ? 'disabled' : ''} aria-label="${esc(g.lib)}, ${n > 1 ? `${r + 1}e séance` : 'séance'}${e === 'mixte' ? ', dans une partie des cases' : ''}"></td>`; }).join('')}</tr>`).join('')
             + `</tbody></table>`
             + `<span class="pm-cel-groupes-etat">${raison ? `<span class="pm-discret">Désactivé${N}: ${raison}.</span>`
                 : incoh.length ? `<span class="pm-msg attention">⚠ ${incoh.length === 1 ? `${pluriel(details[incoh[0]].grp.length, 'groupe coché', 'groupes cochés')} pour ${pluriel(v[incoh[0]], 'séance', 'séances')}` : `${incoh.length} cases dont les groupes cochés ne correspondent pas au nombre de séances`}${N}: le nombre n'est pas changé.</span>`
@@ -1495,7 +1495,7 @@
                 colonnes().filter((c) => c.t === t).forEach((c) => sems.forEach((x) => decorer(k(x, c.e.id, t.id)))); calculer();
                 if (snap) toast(`${libCreneau(t, cr, n)} ${partout ? 'retiré de' : 'ajouté à'} ${pleines.length} cases.`, snap);
                 majCellule();
-                $('cel-groupes').querySelector(`input[data-cr="${cr}"]`)?.focus();
+                $('cel-groupes').querySelector(`input[data-cr="${CSS.escape(cr)}"]`)?.focus();
             });
             cb.addEventListener('keydown', retourGrille);
         });

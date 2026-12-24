@@ -124,7 +124,12 @@ class EnregistrementModule
             if ($salle === $t->getSalleParDefaut()) {
                 $salle = null;
             }
-            $grp = isset($x['grp']) && \is_array($x['grp']) ? array_values(array_unique(array_filter($x['grp'], static fn ($g) => \is_string($g) && preg_match('/^\d+:[\w +.-]{1,60}$/u', $g)))) : null;
+            // « 2:S3A/TD1 » : rang de la séance et groupe ; une valeur illisible est refusée, jamais écartée en silence
+            $grp = isset($x['grp']) && \is_array($x['grp']) ? array_values(array_unique($x['grp'], SORT_REGULAR)) : null;
+            if (array_filter($grp ?? [], static fn ($g) => !\is_string($g) || !preg_match('/^\d{1,2}:[^\p{C}]{1,200}$/u', $g))) {
+                $r['refus'][$cle] = 'un groupe choisi est illisible';
+                continue;
+            }
             if (!$c) {
                 if (0.0 === $n && !$salle && empty($x['eval']) && null === $grp) {
                     $r['ok'][$cle] = 0;

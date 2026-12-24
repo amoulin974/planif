@@ -48,6 +48,9 @@ final class Version20261224120000 extends AbstractMigration
         $this->addSql('ALTER TABLE promotion ADD semestre INT DEFAULT NULL, ADD modalite VARCHAR(20) DEFAULT NULL, ADD etat_depuis DATE DEFAULT NULL, ADD etape_id INT DEFAULT NULL');
         $this->addSql('ALTER TABLE promotion ADD maquette_par_exception TINYINT(1) DEFAULT 0 NOT NULL');
         $this->addSql('ALTER TABLE promotion CHANGE maquette_par_exception maquette_par_exception TINYINT(1) NOT NULL');
+        // semestre et modalité d'après le nom court (« S3 A FI ») ; l'étape reste à choisir dans la page de la promotion
+        $this->addSql("UPDATE promotion SET semestre = SUBSTRING(nom_court, 2, 1) WHERE nom_court REGEXP '^S[1-6] '");
+        $this->addSql("UPDATE promotion SET modalite = CASE WHEN nom_court LIKE '% FA' THEN 'alternance' WHEN nom_court LIKE '% FI' THEN 'initial' END");
         // années : premier lundi = lundi de la semaine du 1er septembre, 52 semaines ; les années d'avant l'année par défaut sont closes
         $this->addSql('ALTER TABLE annee ADD semaines_ajoutees INT DEFAULT 0 NOT NULL, ADD premier_lundi DATE DEFAULT NULL, ADD nombre_semaines INT DEFAULT 52 NOT NULL, ADD etat VARCHAR(20) DEFAULT \'active\' NOT NULL');
         $this->addSql('UPDATE annee SET premier_lundi = DATE_SUB(CONCAT(LEFT(code, 4), \'-09-01\'), INTERVAL WEEKDAY(CONCAT(LEFT(code, 4), \'-09-01\')) DAY)');

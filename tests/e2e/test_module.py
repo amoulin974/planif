@@ -224,3 +224,28 @@ def test_colonne_a_pourvoir_bloque_l_export_puis_s_attribue(ouvrir):
     assert page.locator('th.pm-ens.pourvoir').count() == 0
     c2 = cle(page, 'S49', 'D. Leroy', 'TD 1,5 h')
     assert page.input_value(f'input[data-cle="{c2}"]') == '2'
+
+
+def test_un_nom_saisi_ne_devient_jamais_du_html(ouvrir):
+    """Nom de promotion, de découpage, de salle ou identifiant Hyperplanning : affiché tel quel, jamais exécuté."""
+    import sqlite3
+    from conftest import BASE
+    page = ouvrir('dleroy')
+    piege = '<img src=x onerror=boum()>'
+    cx = sqlite3.connect(BASE)
+    cx.execute("UPDATE promotion SET nom_court = ? WHERE nom_court = 'S3 D FI'", (piege,))
+    cx.execute("UPDATE groupe SET identifiants_hyperplanning = json_array(?)", (piege,))
+    cx.execute("UPDATE type_salle SET nom = ? WHERE nom = 'TP double'", (piege,))
+    cx.commit()
+    cx.close()
+    page.reload()
+    page.wait_for_selector('input.pm-saisie')
+    if page.locator('#aide-panneau').is_visible():
+        page.keyboard.press('Escape')
+    page.locator('input.pm-saisie').nth(3).click()
+    page.click('#entete-basculer') if page.locator('#entete-basculer').count() else None
+    for d in page.locator('#types details').all():
+        d.evaluate('(x) => { x.open = true; }')
+    page.locator('#promos button').first.evaluate('(b) => b.click()')
+    assert page.locator('img[src="x"]').count() == 0
+    assert page.erreurs == []

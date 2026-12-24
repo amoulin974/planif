@@ -343,4 +343,12 @@ class CreationModulesTest extends AvecDonneesDeDemo
         self::assertSame(403, $statut);
         self::assertStringContainsString('S3 A FI est verrouillée', $r['erreur']);
     }
+
+    public function testRienNeSEcritDansUneAnneeQueLEcranNeMontrePas(): void
+    {
+        $this->connecter('dleroy');
+        [$statut, $r] = $this->json('/modules/creer', ['annee' => '2027-2028', 'formation' => 1, 'semestre' => 3, 'choix' => []]);
+        self::assertSame(409, $statut);
+        self::assertStringContainsString('2026-2027', $r['erreur']);
+    }
 }
