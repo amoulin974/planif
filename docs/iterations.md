@@ -39,12 +39,12 @@ Objectif (analyse) : gérer ce qui entoure les modules, et reprendre les donné
 | Lot | Contenu | État |
 |---|---|---|
 | 1. Formations | arbre de l'organisation, composantes, départements, formations (UC-13, UC-14 ; 1.1.1 à 1.1.3, 1.1.6) ; journal des modifications | fait (24/12/2026) |
-| 2. Maquette | étapes, UE, modules, coefficients, heures et partage, à plusieurs (UC-33, UC-20) ; l'écran d'un module suit les heures de l'étape | à faire |
-| 3. Excel | import et génération du fichier de l'université, export et réimport d'une étape (UC-3, 2.1.1, 2.1.11) | à faire |
-| 4. Années et calendrier | ouvrir, prolonger et choisir une année, fériés, volume maximal (UC-30, UC-11, UC-16) ; semaines repérées par leur date | à faire |
-| 5. Promotions | maquette de chaque semestre, création, groupes, semaines, ouvrir et fermer (UC-15) ; semestres dans l'arbre des formations | à faire |
-| 6. Modules | créer les modules d'un semestre, un module, un jumeau ; supprimer (UC-21, 3.3.1) | à faire |
-| 7. Enseignants et référentiels | UC-17, UC-18 ; un département auquel des personnes sont rattachées ne s'archive pas | à faire |
+| 2. Maquette | étapes, UE, modules, coefficients, heures et partage, à plusieurs (UC-33, UC-20) ; l'écran d'un module suit les heures de l'étape | fait (24/12/2026) |
+| 3. Excel | import et génération du fichier de l'université, export et réimport d'une étape (UC-3, 2.1.1, 2.1.11) | fait (24/12/2026) |
+| 4. Années et calendrier | ouvrir, prolonger et choisir une année, fériés, volume maximal (UC-30, UC-11, UC-16) ; semaines repérées par leur date | fait (24/12/2026) |
+| 5. Promotions | maquette de chaque semestre, création, groupes, semaines, ouvrir et fermer (UC-15) ; semestres dans l'arbre des formations | fait (24/12/2026) |
+| 6. Modules | créer les modules d'un semestre, un module, un jumeau ; supprimer (UC-21, 3.3.1) | fait (24/12/2026) |
+| 7. Enseignants et référentiels | UC-17, UC-18 ; un département auquel des personnes sont rattachées ne s'archive pas | fait (24/12/2026) |
 | 8. Reprise de la v1 | UC-35 | attend les réponses de l'ancien développeur |
 
 Choix techniques (18/12/2026) : Symfony + Twig + JavaScript, MariaDB, dépôt public. Saisie à plusieurs par rafraîchissement régulier dans l'itération 1 ; Mercure plus tard si le serveur de production le permet, sans changer l'écran.
