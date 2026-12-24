@@ -37,7 +37,7 @@ class EtatEtape
         'hors' => ['libelle' => ['libellé', 150], 'code' => ['code Apogée', 20], 'mode' => ['calcul', 0], 'heures' => ['heures', 0]],
     ];
     /** Champs d'un module enregistrés sur l'élément, donc communs à toutes les étapes qui l'ont */
-    public const COMMUNS = ['numero', 'libelle', 'codeCommun', 'teds'];
+    public const COMMUNS = ['numero', 'libelle', 'teds'];
 
     public function __construct(private readonly EntityManagerInterface $em)
     {

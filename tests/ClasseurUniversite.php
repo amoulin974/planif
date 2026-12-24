@@ -93,6 +93,9 @@ final class ClasseurUniversite
             [$u5, $u6] = [$ue(5, 'UE 5.1 Réaliser une application', 'ZZU51', 30), $ue(6, 'UE 6.1 Réaliser une application', 'ZZU61', 30)];
             $l = [$suivi(5, 'ENCADREMENT PEDAGOGIQUE', 'ZZEP5', 60), $u5, $mod($u5, 'R5.A.05 Programmation avancée', 'ZZR505', 60, [4, 0, $fa ? 21 : 24], [1, 1, 1]), $mod($u5, 'R5.A.10 = R5.D.05 Nouvelles bases', 'ZZR510', 40, [8, 9, 15], [1, 1, 1]),
                 $u6, $mod($u6, 'R6.A.05 Développement avancé', 'ZZR605', 100, [7, 7.5, 7.5], [1, 1, 1])];
+            if ($fa) {
+                $l[] = $suivi(6, 'SUIVI STAGE', 'ZZSS6', 3, 13);                     // ni les groupes ni l'effectif de l'étape
+            }
             if ($a) {
                 $l[3]['C'] = $l[3]['D'] = null;                                     // sans UE
                 $l[5]['AP'] = $fa ? 'non' : 'oui';                                  // heures que personne ne porte

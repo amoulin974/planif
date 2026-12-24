@@ -12,6 +12,7 @@ use App\Entity\ImportMaquette;
 use App\Entity\Maquette;
 use App\Entity\Modification;
 use App\Enum\EtatAnnee;
+use App\Enum\ModeSuivi;
 use App\Enum\NatureElement;
 use App\Service\MaquetteExcel\Sauvegarde;
 use App\Service\Xlsx\EcritureClasseur;
@@ -396,10 +397,10 @@ class MaquetteExcelTest extends AvecDonneesDeDemo
         self::assertSame('ZZR201', $el('R2.01')->dans($e[0])->getCodeApogee());
         // heures communes : une étape porte
         foreach (['R3.01', 'R3.08'] as $n) {
-            self::assertSame([['CM'], $e[1], true, true], [$el($n)->getTypesCommuns(), $el($n)->getEtapePorteuse(), $el($n)->dans($e[2])->isPartage(), $el($n)->dans($e[1])->isPartage()]);
+            self::assertSame([['CM'], $e[1], true, true], [$el($n)->dans($e[2])->getPartage()->getTypesCommuns(), $el($n)->dans($e[2])->getPartage()->getEtapePorteuse(), $el($n)->dans($e[2])->isPartage(), $el($n)->dans($e[1])->isPartage()]);
             self::assertArrayNotHasKey('CM', $el($n)->dans($e[2])->getHeures());
         }
-        self::assertSame('ZZR301K', $el('R3.01')->getCodeCommun());
+        self::assertSame('ZZR301K', $el('R3.01')->dans($e[2])->getPartage()->getCodeCommun());
         self::assertSame(['Rapport et soutenance', 'Stage'], [$el('S4.St')->dans($e[1])->getEvaluation(), $el('S4.St')->getNature()->value]);
         self::assertSame(['hybride', 'Salle spécialisée'], [$el('R4.D.08')->dans($e[1])->getTypeEnseignement(), $el('R4.D.08')->dans($e[1])->getCommentaire()]);
         // initial et alternance : même code, heures différentes
@@ -408,6 +409,7 @@ class MaquetteExcelTest extends AvecDonneesDeDemo
         self::assertContains('ENCADREMENT PEDAGOGIQUE projet groupe', $suivis);
         self::assertContains('SUIVI STAGE etudiant', $suivis);
         self::assertContains('ENCADREMENT PEDAGOGIQUE forfait', $suivis);
+        self::assertSame(39.0, (float) $m->getElements()->findFirst(static fn ($i, ElementMaquette $x) => 'SUIVI STAGE' === $x->getLibelle() && ModeSuivi::Forfait === $x->getModeSuivi())->getEtapes()->first()->getHeures()['suivi'], 'forfait : 3 h pour 13 étudiants, le total du fichier');
         foreach ($e as $x) {
             foreach ($x->getUes() as $u) {
                 self::assertEqualsWithDelta(100, array_sum($u->getCoefficients()->map(static fn ($c) => $c->getValeur())->getValues()), 0.01, $x->getLibelle() . ' ' . $u->getLibelle());
@@ -437,7 +439,7 @@ class MaquetteExcelTest extends AvecDonneesDeDemo
         $this->em()->clear();
         $m = $this->maquette('Maquette fictive 2027');
         $el = fn (string $num) => $m->getElements()->findFirst(static fn ($i, ElementMaquette $x) => $x->getCode() === $num);
-        self::assertSame([null, true], [$el('R3.08')->getEtapePorteuse(), $el('R3.08')->isPartageEcarte()]);
+        self::assertSame([null, true], [$el('R3.08')->dans($m->getEtapes()[2])->getPartage(), $el('R3.08')->dans($m->getEtapes()[2])->isPartageEcarte()]);
         self::assertSame(0, $el('R4.A.08')->dans($m->getEtapes()[2])->getGroupe('TD'));
         self::assertSame('Développement de sites', $el('R3.01')->getLibelle());
     }
@@ -511,51 +513,123 @@ class MaquetteExcelTest extends AvecDonneesDeDemo
         self::assertSame([[], []], [$a['questions'], $a['changements']], json_encode($a, \JSON_UNESCAPED_UNICODE));
     }
 
-    /** L'initial et l'alternance ont chacun leur partage ; tant que le modèle n'en garde qu'un, le second se dit avec 0 groupe et un commentaire. */
-    public function testDeuxEtapesQuiPortentLeMemeModule(): void
+    /** BUT 3 : les deux parcours, en initial et en alternance ; le CM est commun en initial, le CM et le TD en alternance. */
+    private function classeurDeuxPartages(): string
     {
-        $this->connecter('dleroy');
-        $m = $this->maquetteVide();
-        $contenu = $this->modifier(ClasseurUniversite::contenu(false), static function (string $onglet, array $l): array {
-            // deux parcours de plus, dont le CM de R5.A.10 = R5.D.05 est porté par l'autre parcours de la même modalité
-            if (str_starts_with($onglet, 'VET4')) {
-                $l[15]['AL'] = 1;
-            }
-
-            return $l;
-        });
-        // VET5 FI et VET5 FA : copies de VET4, en parcours D
-        $c = $this->lire($contenu);
+        $c = $this->lire(ClasseurUniversite::contenu(false));
         $w = new EcritureClasseur();
         foreach ([...array_keys($c->noms()), 'VET5 FI', 'VET5 FA'] as $nom) {
             $f = $c->feuille(str_replace('VET5', 'VET4', $nom));
+            $d = str_starts_with($nom, 'VET5');
             $x = $w->ajouter(new FeuilleAEcrire($nom, 'tables' === $nom));
             for ($n = 1; $n <= $f->derniereLigne(); ++$n) {
                 foreach ($f->ligne($n) as $col => $v) {
-                    $x->ecrire($n, $col, \is_string($v) && str_starts_with($nom, 'VET5') ? str_replace(['ZZV3A', '.A.05 ', '.A.05', 'Réalisation'], ['ZZV3D', '.D.07 ', '.D.07', 'Intégration'], $v) : $v);
+                    $x->ecrire($n, $col, $d && \is_string($v) ? str_replace(['ZZV3A', '.A.05', 'Réalisation'], ['ZZV3D', '.D.07', 'Intégration'], $v) : $v);
                 }
             }
-            if (str_starts_with($nom, 'VET5')) {
-                $x->ecrire(15, 'AL', 0)->ecrire(15, 'AQ', 'CM porté par BUT3 - Réalisation fictive - ' . str_replace('VET5', 'VET 4', $nom));
+            if (str_starts_with($nom, 'VET4') || $d) {
+                $x->ecrire(15, 'N', str_ends_with($nom, 'FA') ? 'ZZFAK' : 'ZZFIK');
+            }
+            if ($d) { // les zéros, et l'étape citée avec son onglet
+                $fa = str_ends_with($nom, 'FA');
+                $x->ecrire(15, 'AL', 0)->ecrire(15, 'AM', $fa ? 0 : 1)->ecrire(15, 'AQ', ($fa ? 'CM/TD' : 'CM') . ' porté par BUT3 - Réalisation fictive - ' . str_replace('VET5', 'VET 4', $nom));
             }
         }
-        $contenu = $w->contenu();
-        [, $a] = $this->poster("/maquettes/{$m->getId()}/importer/analyser", [], $contenu);
+
+        return $w->contenu();
+    }
+
+    public function testLInitialEtLAlternanceOntChacunLeurPartage(): void
+    {
+        $this->connecter('dleroy');
+        $m = $this->maquetteVide();
+        $avant = $this->photo('Maquette fictive 2027');
+        $contenu = $this->classeurDeuxPartages();
+        $url = "/maquettes/{$m->getId()}/importer";
+        [, $a] = $this->poster("$url/analyser", [], $contenu);
         $reponses = $this->reponses($a);
-        [, $a] = $this->poster("/maquettes/{$m->getId()}/importer/analyser", ['reponses' => $reponses], $contenu);
-        [$statut, $r] = $this->poster("/maquettes/{$m->getId()}/importer/appliquer", ['empreinte' => $a['empreinte'], 'reponses' => $reponses], $contenu);
+        [, $a] = $this->poster("$url/analyser", ['reponses' => $reponses], $contenu);
+        [$statut, $r] = $this->poster("$url/appliquer", ['empreinte' => $a['empreinte'], 'reponses' => $reponses], $contenu);
         self::assertSame(200, $statut, json_encode($r));
+
         $this->em()->clear();
         $m = $this->maquette('Maquette fictive 2027');
         $el = $m->getElements()->findFirst(static fn ($i, ElementMaquette $x) => 'R5.A.10 = R5.D.05' === $x->getCode());
-        $x = $el->dans($m->getEtapes()->findFirst(static fn ($i, Etape $e) => 'BUT 3 parcours D alternance' === $e->getLibelle()));
-        self::assertSame(['BUT 3 parcours A initial', false, 8.0, 0, 'CM porté par BUT 3 parcours A alternance'], [$el->getEtapePorteuse()->getLibelle(), $x->isPartage(), $x->getHeure('CM'), $x->getGroupe('CM'), $x->getCommentaire()]);
+        $etape = static fn (string $nom) => $m->getEtapes()->findFirst(static fn ($i, Etape $e) => $e->getLibelle() === $nom);
+        self::assertCount(2, $el->getPartages());
+        foreach (['initial' => [['CM'], 'ZZFIK'], 'alternance' => [['CM', 'TD'], 'ZZFAK']] as $modalite => [$types, $code]) {
+            [$porteuse, $suit] = [$etape("BUT 3 parcours A $modalite"), $el->dans($etape("BUT 3 parcours D $modalite"))];
+            $p = $suit->getPartage();
+            self::assertSame([$porteuse, $types, $code, $p], [$p->getEtapePorteuse(), $p->getTypesCommuns(), $p->getCodeCommun(), $el->dans($porteuse)->getPartage()], $modalite);
+            self::assertSame([8.0, 9.0, 15.0], [$suit->getHeure('CM'), $suit->getHeure('TD'), $suit->getHeure('TP')]);
+            self::assertSame([], array_intersect($types, array_keys($suit->getHeures())), 'les heures communes ne sont écrites que chez l\'étape qui porte');
+            self::assertNull($suit->getCommentaire());
+        }
 
+        // le même fichier, puis le fichier généré : rien à changer
+        [, $a] = $this->poster("$url/analyser", ['reponses' => $reponses], $contenu);
+        self::assertSame([], $a['changements']);
         [, $xlsx] = $this->poster("/maquettes/{$m->getId()}/generer");
-        $f = $this->lire($xlsx)->feuille('VET5 FA');
-        self::assertSame([0, 'CM porté par BUT 3 parcours A alternance', ''], [$f->valeur(14, 'AL'), $f->texte(14, 'AQ'), $f->texte(14, 'BR')]);
-        $textes = json_encode(static::getContainer()->get(\App\Service\MaquetteExcel\GenerationUniversite::class)->controles($m), \JSON_UNESCAPED_UNICODE);
-        self::assertStringNotContainsString('R5.A.10 = R5.D.05 : 8 h de CM sans groupe', $textes);
+        $c = $this->lire($xlsx);
+        self::assertSame([[0, 1, 'CM porté par BUT 3 parcours A initial', 'ZZFIK'], [0, 0, 'CM/TD porté par BUT 3 parcours A alternance', 'ZZFAK']], array_map(static fn ($o) => [$c->feuille($o)->valeur(14, 'AL'), $c->feuille($o)->valeur(14, 'AM'), $c->feuille($o)->texte(14, 'AQ'), $c->feuille($o)->texte(14, 'N')], ['VET5 FI', 'VET5 FA']));
+        [, $a] = $this->poster("$url/analyser", [], $xlsx);
+        self::assertSame([[], []], [$a['questions'], $a['changements']], json_encode($a, \JSON_UNESCAPED_UNICODE));
+
+        // fichier d'une étape : chacune ne reprend pas ce que son partage porte ailleurs, et le partage ne bouge pas
+        $e = $etape('BUT 3 parcours D alternance');
+        $fichier = $this->avec($this->exporter($e), ['Heures|R5.A.10 = R5.D.05|heures.TD' => 77, 'Heures|R5.A.10 = R5.D.05|heures.TP' => 16]);
+        [, $a] = $this->poster("/etapes/{$e->getId()}/importer/analyser", [], $fichier);
+        self::assertSame(['ignore', 'heures portées par BUT 3 parcours A alternance'], [$this->changement($a, 'R5.A.10', 'heures de TD')['sorte'], $this->changement($a, 'R5.A.10', 'heures de TD')['pourquoi']]);
+        [$statut] = $this->poster("/etapes/{$e->getId()}/importer/appliquer", ['empreinte' => $a['empreinte']], $fichier);
+        self::assertSame(200, $statut);
+        $this->em()->clear();
+        $x = $this->em()->getRepository(ElementMaquette::class)->findOneBy(['code' => 'R5.A.10 = R5.D.05', 'maquette' => $m->getId()]);
+        self::assertCount(2, $x->getPartages());
+        self::assertSame([9.0, 16.0], [$x->dans($this->etape('BUT 3 parcours D alternance', 'Maquette fictive 2027'))->getHeure('TD'), $x->dans($this->etape('BUT 3 parcours D alternance', 'Maquette fictive 2027'))->getHeure('TP')]);
+
+        // tout annuler, le dernier import d'abord
+        foreach ($this->em()->getRepository(ImportMaquette::class)->findBy([], ['id' => 'DESC']) as $i) {
+            self::assertSame(200, $this->poster("/maquettes/imports/{$i->getId()}/annuler")[0]);
+        }
+        $this->em()->clear();
+        self::assertSame($avant, $this->photo('Maquette fictive 2027'));
+        self::assertSame([], $this->photo('Maquette fictive 2027')['partage']);
+    }
+
+    /** Le fichier change les types communs, puis cesse le partage : l'étape garde les heures qu'elle lisait ; l'annulation remet le partage. */
+    public function testChangerUnPartageParLeFichierPuisAnnuler(): void
+    {
+        $this->connecter('dleroy');
+        $m = $this->maquetteVide();
+        $contenu = $this->classeurDeuxPartages();
+        $url = "/maquettes/{$m->getId()}/importer";
+        $importer = function (string $contenu) use ($url): array {
+            [, $a] = $this->poster("$url/analyser", [], $contenu);
+            $reponses = $this->reponses($a, ['Le CM est compté' => 1]);
+            [, $a] = $this->poster("$url/analyser", ['reponses' => $reponses], $contenu);
+            [$statut, $r] = $this->poster("$url/appliquer", ['empreinte' => $a['empreinte'], 'reponses' => $reponses], $contenu);
+            self::assertSame(200, $statut, json_encode($r));
+            $this->em()->clear();
+
+            return $r;
+        };
+        $importer($contenu);
+        $avant = $this->photo('Maquette fictive 2027');
+        $r = $importer($this->modifier($contenu, static function (string $onglet, array $l): array {
+            if ('VET5 FA' === $onglet) {
+                $l[15] = ['AL' => 1, 'AM' => 1, 'AQ' => ''] + $l[15];
+            }
+
+            return $l;
+        }));
+        $x = $this->em()->getRepository(ElementMaquette::class)->findOneBy(['code' => 'R5.A.10 = R5.D.05', 'maquette' => $m->getId()]);
+        $suit = $x->dans($this->etape('BUT 3 parcours D alternance', 'Maquette fictive 2027'));
+        self::assertFalse($suit->isPartage());
+        self::assertSame([8.0, 9.0, 15.0, 'ZZFAK'], [$suit->getHeure('CM'), $suit->getHeure('TD'), $suit->getHeure('TP'), $suit->getPartage()->getCodeCommun()]);
+        self::assertTrue($x->dans($this->etape('BUT 3 parcours D initial', 'Maquette fictive 2027'))->isPartage(), 'l\'initial garde le sien');
+        self::assertSame(200, $this->poster("/maquettes/imports/{$r['import']}/annuler")[0]);
+        $this->em()->clear();
+        self::assertEquals($avant, $this->photo('Maquette fictive 2027'));
     }
 
     // ---------- droits ----------

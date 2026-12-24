@@ -29,6 +29,8 @@ class Application
     private array $partages = [];
     /** @var array<int, array{porteuse: Etape, types: list<string>}|null> partage voulu, par ligne */
     private array $suivis = [];
+    /** @var array<int, string> code commun voulu, par ligne */
+    private array $codes = [];
 
     public function __construct(private readonly EntityManagerInterface $em)
     {
@@ -41,7 +43,7 @@ class Application
     public function appliquer(Maquette $m, array $fichiers, array $changements, Personne $auteur): void
     {
         $this->maquette = $m;
-        $this->etapes = $this->ues = $this->journal = $this->partages = $this->suivis = [];
+        $this->etapes = $this->ues = $this->journal = $this->partages = $this->suivis = $this->codes = [];
         foreach ($m->getEtapes() as $e) {
             $this->etapes[EtatEtape::cle($e)] = $e;
             foreach ($e->getUes() as $u) {
@@ -137,7 +139,7 @@ class Application
                 'numero' => $el->setCode($v),
                 'libelle' => $el->setLibelle($v),
                 'code' => $x->setCodeApogee($v ?: null),
-                'codeCommun' => Partages::ecrireCodeCommun($x, $v),
+                'codeCommun' => $this->coder($x, $v),
                 'cnu' => $x->setSectionCnu($v ?: null),
                 'cnu2' => $x->setSectionCnu2($v ?: null),
                 'evaluation' => $x->setEvaluation($v),
@@ -183,7 +185,7 @@ class Application
                 Partages::ecarter($x, true);
             }
             if ('' !== $f['codeCommun']) {
-                Partages::ecrireCodeCommun($x, $f['codeCommun']);
+                $this->coder($x, $f['codeCommun']);
             }
             if (isset($f['partage'])) {
                 $this->partager($x, $f['partage']);
@@ -248,6 +250,12 @@ class Application
         }
     }
 
+    private function coder(ElementEtape $x, string $code): void
+    {
+        $this->partages[spl_object_id($x->getElement())] = $x->getElement();
+        $this->codes[spl_object_id($x)] = $code;
+    }
+
     /** Retient le partage que suivra une ligne ; il s'écrit à la fin, avec tout son groupe. @param string $v EtatEtape::partage(), ou '' */
     private function partager(ElementEtape $x, string $v): void
     {
@@ -255,9 +263,6 @@ class Application
         $porteuse = preg_match('/^(.+?) (e\d+|n:.+)$/', $v, $m) ? $this->etapes[$m[2]] ?? null : null;
         $this->partages[spl_object_id($x->getElement())] = $x->getElement();
         $this->suivis[spl_object_id($x)] = $porteuse ? ['porteuse' => $porteuse, 'types' => explode(', ', $m[1])] : null;
-        if ($porteuse) {
-            Partages::ecarter($x, false);
-        }
     }
 
     /** Un partage par groupe d'étapes qui ont la même étape porteuse et les mêmes types ; seule, une étape ne partage rien. */
@@ -275,7 +280,7 @@ class Application
                 }
             }
             usort($groupes, static fn ($a, $b) => \count($b['avec']) <=> \count($a['avec']));
-            Partages::ecrire($el, $groupes);
+            Partages::ecrire($el, $groupes, $this->codes);
         }
     }
 

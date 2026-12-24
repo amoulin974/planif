@@ -8,6 +8,7 @@ use App\Entity\ElementMaquette;
 use App\Entity\Etape;
 use App\Entity\Maquette;
 use App\Entity\ModuleElement;
+use App\Entity\Partage;
 use App\Entity\Promotion;
 use App\Entity\Ue;
 use App\Service\Refus;
@@ -25,6 +26,7 @@ class Sauvegarde
         'maquette' => [Maquette::class, []],
         'etape' => [Etape::class, []],
         'element_maquette' => [ElementMaquette::class, []],
+        'partage' => [Partage::class, ['element_id' => 'element_maquette', 'etape_porteuse_id' => 'etape']],
         'ue' => [Ue::class, ['etape_id' => 'etape']],
         'element_etape' => [ElementEtape::class, ['etape_id' => 'etape', 'element_id' => 'element_maquette']],
         'coefficient' => [Coefficient::class, ['ue_id' => 'ue', 'element_id' => 'element_etape']],
@@ -46,6 +48,7 @@ class Sauvegarde
             'etape' => 'maquette_id = :m',
             // une autre version peut avoir des éléments copiés de celle-ci : leur lien compte aussi
             'element_maquette' => 'maquette_id = :m OR copie_de_id IN (SELECT id FROM (SELECT id FROM element_maquette WHERE maquette_id = :m) x)',
+            'partage' => 'element_id IN (SELECT id FROM element_maquette WHERE maquette_id = :m)',
             'ue' => "etape_id IN ($etapes)",
             'element_etape' => "etape_id IN ($etapes)",
             'coefficient' => "ue_id IN (SELECT id FROM ue WHERE etape_id IN ($etapes))",
@@ -86,6 +89,10 @@ class Sauvegarde
             foreach (array_keys(($difference['avant'][$t] ?? []) + ($difference['apres'][$t] ?? [])) as $id) {
                 $n += ($difference['apres'][$t][$id] ?? null) != ($photo[$t][$id] ?? null) ? 1 : 0;
             }
+            // étapes venues depuis dans un partage que l'import avait créé
+            foreach ('element_etape' === $t ? $photo[$t] : [] as $id => $l) {
+                $n += !isset($difference['apres'][$t][$id]) && $this->creee($difference, 'partage', (int) $l['partage_id']) ? 1 : 0;
+            }
             // lignes ajoutées depuis sous une ligne que l'import avait créée
             foreach ($photo[$t] as $id => $l) {
                 foreach (isset($difference['apres'][$t][$id]) ? [] : $parents as $colonne => $parent) {
@@ -108,6 +115,9 @@ class Sauvegarde
         foreach (array_reverse(self::TABLES, true) as $t => [, $parents]) {
             foreach ($photo[$t] as $id => $l) {
                 if ($this->creee($difference, $t, $id) || array_filter($parents, fn ($p, $c) => $this->creee($difference, $p, (int) $l[$c]), \ARRAY_FILTER_USE_BOTH)) {
+                    if ('partage' === $t) {
+                        $this->db->update('element_etape', ['partage_id' => null], ['partage_id' => $id]);
+                    }
                     $this->db->delete($t, ['id' => $id]);
                     unset($photo[$t][$id]);
                 }

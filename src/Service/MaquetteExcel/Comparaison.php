@@ -123,13 +123,15 @@ final class Comparaison
 
             return;
         }
-        if ('mod' === $g && \in_array($champ, EtatEtape::COMMUNS, true)) {
-            $k = $b['numero'] . '|' . $champ;
+        $commun = \in_array($champ, EtatEtape::COMMUNS, true);
+        if ('mod' === $g && ($commun || ('codeCommun' === $champ && !empty($f['partage'])))) {
+            // le code commun est celui du partage, pas du module
+            $k = $b['numero'] . '|' . $champ . ($commun ? '' : '|' . $f['partage']);
             if (isset($this->communs[$k])) {
                 return; // déjà montré avec une autre étape du même fichier
             }
             $this->communs[$k] = true;
-            if ($a = $this->liens[$cle]['aussi'] ?? []) {
+            if ($commun && $a = $this->liens[$cle]['aussi'] ?? []) {
                 $d['note'] = 'change aussi dans ' . implode(', ', $a);
             }
         }

@@ -89,12 +89,12 @@ class FichierUniversite
         $lignes = $this->corrigerSemestres($f->nom, $o['semestres'], $lignes);
         $o += $this->ues($f->nom, $lignes);
         $o['mod'] = $this->modules($f->nom, $lignes, $o['ue']);
-        $o['hors'] = $this->suivis($f->nom, $lignes);
         $lettres = array_count_values(array_merge([], ...array_map(static fn ($m) => preg_match('/^[RSP]\d\.([A-Z])\.\w+$/', $m['numero'], $x) ? [$x[1]] : [], array_values($o['mod']))));
         arsort($lettres);
         $o['parcours'] = array_key_first($lettres) ?? (isset($o['intitule']) ? mb_substr($o['intitule'], 0, 20) : null);
         $o['nom'] = implode(' ', array_filter([$o['niveau'], $o['parcours'] ? "parcours {$o['parcours']}" : null, 'commune' === $modalite ? null : $modalite]));
         $this->groupes($o);
+        $o['hors'] = $this->suivis($f->nom, $lignes, $o['champs']);
     }
 
     private function effectif(Feuille $f, int $ligne): ?int
@@ -488,29 +488,38 @@ class FichierUniversite
         return $v;
     }
 
-    /** Encadrement et suivis : une ligne d'UE sans numéro, qui a des heures. */
-    private function suivis(string $onglet, array $lignes): array
+    /**
+     * Encadrement et suivis : une ligne d'UE sans numéro, qui a des heures. Le mode retenu redonne le total du fichier (heures × nombre) :
+     * par groupe ou par étudiant si le nombre est celui de l'étape, sinon un forfait de ce total.
+     */
+    private function suivis(string $onglet, array $lignes, array $champs): array
     {
         $r = [];
         foreach ($lignes as $l) {
             if (isset($l['estUe']) || '' !== $l['lib'] || '' !== $l['code'] || self::numero($l['ue'])[0]) {
                 continue;
             }
-            if ('non' === $l['porte'] && $l['aHeures']) {
-                $this->avis["Onglet $onglet, « {$l['ue']} » : « Enseign. porté » est à « non »" . ('' === $l['par'] ? '' : " ({$l['par']})") . ' ; la planif, elle, compte les heures de tous les suivis.'] = true;
+            $types = array_keys(array_filter($l['heures']));
+            $h = array_sum($l['heures']);
+            $total = array_sum(array_map(static fn ($t) => $l['heures'][$t] * $l['groupes'][$t] * ('CM' === $t ? 1.5 : 1), $types));
+            $n = $h ? $total / $h : 0;
+            $mode = match (true) {
+                $n > 1 && abs($n - $champs['groupes']['TD']) < 0.001 => 'groupe',
+                $n > 1 && null !== $champs['prevision'] && abs($n - $champs['prevision']) < 0.001 => 'etudiant',
+                default => 'forfait',
+            };
+            $heures = round('forfait' === $mode && $total ? $total : $h, 2);
+            $nom = "Onglet $onglet, « {$l['ue']} »";
+            if ($heures > 999.99) {
+                $this->avis["$nom : total de " . Valeur::nbr($total) . ' h trop grand pour un forfait, ' . Valeur::nbr($h) . ' h reprises.'] = true;
+                $heures = round($h, 2);
             }
-            $n = (int) $l['groupes']['TD'];
-            if ($n && str_contains(EtatEtape::plat($l['ue']), 'suivi') && $n !== ($this->o[$onglet]['champs']['prevision'] ?? 0)) {
-                $this->avis["Onglet $onglet, « {$l['ue']} » : le fichier compte $n étudiants ; la planif compte l'effectif prévu de l'étape."] = true;
+            if ($h && !$total) {
+                $this->avis["$nom : aucun groupe, donc compté pour 0 dans le fichier ; la planif compte un forfait de " . Valeur::nbr($heures) . ' h.'] = true;
+            } elseif ($h && 'non' === $l['porte']) {
+                $this->avis["$nom : « Enseign. porté » est à « non »" . ('' === $l['par'] ? '' : " ({$l['par']})") . ', donc hors du total du fichier ; la planif, elle, compte ses ' . Valeur::nbr($total) . ' HeTD.'] = true;
             }
-            $r['n' . $l['n']] = [
-                's' => $l['s'], 'libelle' => mb_substr($l['ue'], 0, 150), 'code' => mb_substr($l['codeUe'], 0, 20), 'heures' => round(array_sum($l['heures']), 2),
-                'mode' => match (true) {
-                    str_contains(EtatEtape::plat($l['ue']), 'suivi') => 'etudiant',
-                    max($l['heures']['TD'] ? $l['groupes']['TD'] : 0, $l['heures']['TP'] ? $l['groupes']['TP'] : 0) > 1 => 'groupe',
-                    default => 'forfait',
-                },
-            ];
+            $r['n' . $l['n']] = ['s' => $l['s'], 'libelle' => mb_substr($l['ue'], 0, 150), 'code' => mb_substr($l['codeUe'], 0, 20), 'heures' => $heures, 'mode' => $mode];
         }
 
         return $r;
@@ -561,13 +570,12 @@ class FichierUniversite
                 }
             }
         }
-        $libelles = $communs = $teds = [];
+        $libelles = $teds = [];
         foreach ($this->o as $o) {
             foreach ($o['mod'] as $num => $m) {
                 if ('' !== $m['libelle']) {
                     $libelles[$num][] = mb_substr($m['libelle'], 0, 150);
                 }
-                $communs[$num][] = $m['codeCommun'];
                 $teds[$num] = ($teds[$num] ?? false) || 'oui' === $m['teds'];
             }
         }
@@ -587,7 +595,7 @@ class FichierUniversite
             }
             foreach ($this->o as &$o) {
                 if (isset($o['mod'][$num])) {
-                    $o['mod'][$num] = ['libelle' => $lib, 'codeCommun' => $this->lePlusFrequent($communs[$num]), 'teds' => $t ? 'oui' : 'non'] + $o['mod'][$num];
+                    $o['mod'][$num] = ['libelle' => $lib, 'teds' => $t ? 'oui' : 'non'] + $o['mod'][$num];
                 }
             }
             unset($o);
@@ -763,6 +771,19 @@ class FichierUniversite
                 $this->o[$p]['mod'][$num]['partage'] = array_key_first($n);
             }
         }
+        // un partage n'a qu'un code commun
+        $codes = [];
+        foreach ($this->o as $o) {
+            if ('' !== ($partage = $o['mod'][$num]['partage'] ?? '')) {
+                $codes[$partage][] = $o['mod'][$num]['codeCommun'];
+            }
+        }
+        foreach ($this->o as &$o) {
+            if (isset($codes[$o['mod'][$num]['partage'] ?? ''])) {
+                $o['mod'][$num]['codeCommun'] = $this->lePlusFrequent($codes[$o['mod'][$num]['partage']]);
+            }
+        }
+        unset($o);
     }
 
     /** Nombre de groupes de chaque type : vide s'il est celui de l'étape ; une question si des heures n'ont pas de groupe. */

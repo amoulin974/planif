@@ -38,8 +38,7 @@ class GenerationUniversite
             'BI' => 'Dossier', 'BJ' => 'Ecrit', 'BK' => 'Oral', 'BL' => 'Rapport', 'BM' => 'Soutenance', 'BN' => 'Travaux Pratiques'],
     ];
 
-    /** @param EtatMaquette|null $etatMaquette contrôles de l'écran de saisie ; absent tant que cet écran n'est pas installé */
-    public function __construct(private readonly ?EtatMaquette $etatMaquette = null)
+    public function __construct(private readonly EtatMaquette $etatMaquette)
     {
     }
 
@@ -51,83 +50,7 @@ class GenerationUniversite
      */
     public function controles(Maquette $m): array
     {
-        $l = null !== $this->etatMaquette && method_exists($this->etatMaquette, 'controles') ? $this->etatMaquette->controles($m) : $this->controlesMinimaux($m);
-
-        return array_values(array_filter($l, fn ($c) => !$this->porteParSeconde($m, $c['cle'] ?? '')));
-    }
-
-    /**
-     * La planif garde une seule étape qui porte par module. Une seconde (l'alternance à côté de l'initial) se dit avec 0 groupe et le
-     * commentaire « CM porté par… » : ni un oubli de groupe, ni un partage à décider.
-     */
-    private function porteParSeconde(Maquette $m, string $cle): bool
-    {
-        if (!preg_match('/^ele-(\d+):(partage|groupes\.(CM|TD|TP))$/', $cle, $x)) {
-            return false;
-        }
-        foreach ($m->getElements() as $el) {
-            $ligne = $el->getEtapes()->findFirst(static fn ($i, ElementEtape $y) => $y->getId() === (int) $x[1]);
-            if ($ligne && 'partage' !== $x[2]) {
-                return \in_array($x[3], Partages::commentaire($ligne)[0] ?? [], true);
-            }
-            if ($ligne) {
-                return $el->getEtapes()->exists(static fn ($i, ElementEtape $y) => $y->getEtape()->getModalite() === $ligne->getEtape()->getModalite() && Partages::commentaire($y));
-            }
-        }
-
-        return false;
-    }
-
-    /** Le strict nécessaire (2.1.11) : ECTS, coefficients, codes, sections CNU, heures et groupes. */
-    private function controlesMinimaux(Maquette $m): array
-    {
-        $r = [];
-        foreach ($m->getEtapes() as $e) {
-            foreach ($e->getSemestres() as $s) {
-                $add = static function (string $niveau, string $texte, string $cle = '') use (&$r, $e, $s): void {
-                    $r[] = ['etape' => $e->getId(), 'etapeNom' => $e->getLibelle(), 'semestre' => $s, 'niveau' => $niveau, 'texte' => $texte, 'cle' => $cle];
-                };
-                $ues = $e->getUes()->filter(static fn (Ue $u) => $u->getSemestre() === $s)->getValues();
-                $modules = self::lignes($e, $s, false);
-                $ects = array_sum(array_map(static fn (Ue $u) => $u->getEcts(), $ues));
-                if (abs($ects - 30) > 0.01) {
-                    $add($ues ? 'bloquant' : 'remplir', $ues ? 'les ECTS du semestre font ' . Valeur::nbr($ects) . ', pas 30' : 'aucune UE');
-                }
-                if (!$modules) {
-                    $add('remplir', 'aucun module');
-                    continue;
-                }
-                foreach ($ues as $u) {
-                    $t = array_sum($u->getCoefficients()->map(static fn ($c) => $c->getValeur())->getValues());
-                    if (abs($t - 100) > 0.01) {
-                        $add($t ? 'bloquant' : 'remplir', 'UE ' . EtatEtape::nomUe(['libelle' => $u->getLibelle(), 'code' => $u->getCode() ?? '']) . ' : les coefficients font ' . Valeur::nbr($t) . ', pas 100');
-                    }
-                    if (!$u->getCode()) {
-                        $add('remplir', 'code de l\'UE ' . EtatEtape::nomUe(['libelle' => $u->getLibelle(), 'code' => '']));
-                    }
-                }
-                foreach ($modules as $x) {
-                    $n = $x->getElement()->getCode() ?: $x->getElement()->getLibelle();
-                    if (!$x->getCodeApogee()) {
-                        $add('remplir', "code Apogée de $n");
-                    }
-                    $ici = array_filter(EtatEtape::TYPES, static fn ($t) => $x->getHeure($t) && !$x->portePar($t));
-                    if (!$x->getSectionCnu()) {
-                        $add($ici ? 'remplir' : 'attention', "section CNU de $n");
-                    }
-                    if (!array_filter(EtatEtape::TYPES, $x->getHeure(...))) {
-                        $add('remplir', "heures de $n");
-                    }
-                    foreach ($ici as $t) {
-                        if (!$x->getGroupe($t)) {
-                            $add('bloquant', "$n : " . Valeur::nbr($x->getHeure($t)) . " h de $t sans groupe, comptées pour 0", "ele-{$x->getId()}:groupes.$t");
-                        }
-                    }
-                }
-            }
-        }
-
-        return $r;
+        return $this->etatMaquette->controles($m);
     }
 
     public static function pret(array $controles): bool
@@ -283,7 +206,7 @@ class GenerationUniversite
                         continue;
                     }
                     $debut($n, $u->isOptionnelle());
-                    $f->ecrire($n, 'A', Partages::codeCommun($x) ? 4 : 3)->ecrire($n, 'C', $u->getLibelle())->ecrire($n, 'D', $u->getCode())->ecrire($n, 'H', self::nom($x))->ecrire($n, 'I', $x->getCodeApogee())
+                    $f->ecrire($n, 'A', '' !== Partages::codeCommun($x) ? 4 : 3)->ecrire($n, 'C', $u->getLibelle())->ecrire($n, 'D', $u->getCode())->ecrire($n, 'H', self::nom($x))->ecrire($n, 'I', $x->getCodeApogee())
                         ->ecrire($n, 'J', $x->isOptionnel() ? 'Optionnel' : 'Obligatoire')->ecrire($n, 'N', Partages::codeCommun($x))->ecrire($n, 'AS', $coef);
                     $this->module($f, $n++, $x, !isset($vus[$x->getId()]), $x->getCoefficients()->count() > 1, $b);
                     $vus[$x->getId()] = true;
@@ -340,14 +263,11 @@ class GenerationUniversite
             $b['groupes'] = max($b['groupes'], $g);
             $porte ? $ailleurs[] = $t : $ici = true;
         }
-        $commentaires = array_values(array_filter(explode(' ; ', (string) $x->getCommentaire())));
         if ($ailleurs) {
             $f->ecrire($n, 'AQ', implode('/', $ailleurs) . ' porté par ' . $partage['porteuse']->getLibelle(), 'ligne');
-        } elseif (Partages::commentaire($x)) {
-            $f->ecrire($n, 'AQ', array_shift($commentaires), 'ligne');
         }
         // « oui » tant qu'elle garde un type à elle, sinon ses heures ne seraient pas comptées
-        $f->ecrire($n, 'AP', $ici || !$ailleurs ? 'oui' : 'non')->ecrire($n, 'BR', implode(' ; ', $commentaires), 'ligne');
+        $f->ecrire($n, 'AP', $ici || !$ailleurs ? 'oui' : 'non')->ecrire($n, 'BR', $x->getCommentaire(), 'ligne');
     }
 
     private function suivi(FeuilleAEcrire $f, int $n, ElementEtape $x, array &$b): void
